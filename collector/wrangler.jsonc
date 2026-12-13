@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "scamshield-collector",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // The page and the API are served by this one Worker (same origin, no CORS).
+  // Static files in public/ are served directly, except the paths below, which
+  // go through the Worker first: "/" so we can inject the Turnstile site key,
+  // and the API itself.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/api/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "scamshield-collector",
+      // Replace with the id printed by `wrangler d1 create scamshield-collector`.
+      // Not a secret. Local dev works without it.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Private bucket: no r2.dev URL and no custom domain. Only this Worker
+  // (write) and your own wrangler login (export) can reach it.
+  "r2_buckets": [
+    {
+      "binding": "IMAGES",
+      "bucket_name": "scamshield-screenshots"
+    }
+  ],
+
+  // 5 submissions per 60 seconds per client, per Cloudflare location.
+  // namespace_id is any integer unique within your Cloudflare account.
+  "ratelimits": [
+    {
+      "name": "SUBMIT_LIMITER",
+      "namespace_id": "4201",
+      "simple": { "limit": 5, "period": 60 }
+    }
+  ],
+
+  "vars": {
+    // Public Turnstile site key (safe to commit). This is Cloudflare's
+    // always-pass test key; replace it with your real site key before deploying.
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+  },
+
+  // Workers Logs would record request headers and the cf object, which can
+  // include the client IP. Keep them off.
+  "observability": {
+    "enabled": false
+  }
+}

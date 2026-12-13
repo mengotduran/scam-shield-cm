@@ -41,8 +41,22 @@
       "name": "SUBMIT_LIMITER",
       "namespace_id": "4201",
       "simple": { "limit": 5, "period": 60 }
+    },
+    {
+      // Screenshot relevance checks (Workers AI), to protect the free AI quota.
+      "name": "CHECK_LIMITER",
+      "namespace_id": "4202",
+      "simple": { "limit": 10, "period": 60 }
     }
   ],
+
+  // Workers AI, used only to check whether a screenshot looks like a message.
+  // It has no local simulation: `wrangler dev` calls the real service (needs
+  // `wrangler login`) and uses the same free daily allowance.
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
 
   "vars": {
     // Public Turnstile site key (safe to commit). For local development with

@@ -1,11 +1,14 @@
+import { classifyImage } from "./relevance";
 import { verifyTurnstile } from "./turnstile";
 import { MAX_IMAGE_BYTES, submissionDate, validateFields, validateImage, type ImageKind } from "./validate";
 
 export interface Env {
+  AI: Ai;
   ASSETS: Fetcher;
   DB: D1Database;
   IMAGES: R2Bucket;
   SUBMIT_LIMITER: RateLimit;
+  CHECK_LIMITER: RateLimit;
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET_KEY: string;
   RATE_LIMIT_SALT: string;
@@ -88,6 +91,7 @@ async function handleSubmit(request: Request, env: Env): Promise<Response> {
     submitter_says_scam: form.get("submitter_says_scam"),
     channel: form.get("channel"),
     lost_money: form.get("lost_money"),
+    flagged: form.get("flagged"),
     hasImage: imageFile !== null,
   });
   if (!fields.ok) return fail(fields.error);
@@ -110,13 +114,13 @@ async function handleSubmit(request: Request, env: Env): Promise<Response> {
     await env.IMAGES.put(imageKey, image.bytes, { httpMetadata: { contentType: image.kind.contentType } });
   }
 
-  const { text, submitter_says_scam, channel, lost_money } = fields.value;
+  const { text, submitter_says_scam, channel, lost_money, flagged } = fields.value;
   try {
     await env.DB.prepare(
-      `INSERT INTO submissions (id, created_date, text, image_key, submitter_says_scam, channel, lost_money)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO submissions (id, created_date, text, image_key, submitter_says_scam, channel, lost_money, flagged)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, submissionDate(), text, imageKey, submitter_says_scam, channel, lost_money)
+      .bind(id, submissionDate(), text, imageKey, submitter_says_scam, channel, lost_money, flagged)
       .run();
   } catch {
     // Don't leave an orphaned screenshot behind.
@@ -125,6 +129,39 @@ async function handleSubmit(request: Request, env: Env): Promise<Response> {
   }
 
   return json({ ok: true });
+}
+
+/**
+ * Check whether a screenshot looks like a message or mobile money screen, so
+ * the page can warn before sending. The image is only held in memory for the
+ * AI call: nothing is stored or logged. No Turnstile here (its tokens are
+ * single use and needed for the real submission); the rate limit guards the
+ * AI quota instead, and if the quota runs out the answer is just "unknown".
+ */
+async function handleCheckImage(request: Request, env: Env): Promise<Response> {
+  const length = Number(request.headers.get("content-length"));
+  if (!length) return fail("bad_request", 411);
+  if (length > MAX_BODY_BYTES) return fail("image_too_large", 413);
+  if (!env.RATE_LIMIT_SALT) return fail("server_error", 500);
+
+  const { success } = await env.CHECK_LIMITER.limit({ key: await rateLimitKey(request, env.RATE_LIMIT_SALT) });
+  if (!success) return json({ ok: true, relevant: null });
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return fail("bad_request");
+  }
+  const file = form.get("image");
+  if (!(file instanceof File) || file.size === 0) return fail("missing_content");
+  if (file.size > MAX_IMAGE_BYTES) return fail("image_too_large", 413);
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const checked = validateImage(bytes);
+  if (!checked.ok) return fail(checked.error);
+
+  return json({ ok: true, relevant: await classifyImage(env.AI, bytes, checked.value.contentType) });
 }
 
 /** Serve the page with the Turnstile site key filled in and strict security headers. */
@@ -152,6 +189,10 @@ export default {
     if (pathname === "/api/submit") {
       if (request.method !== "POST") return fail("method_not_allowed", 405);
       return handleSubmit(request, env);
+    }
+    if (pathname === "/api/check-image") {
+      if (request.method !== "POST") return fail("method_not_allowed", 405);
+      return handleCheckImage(request, env);
     }
     if (pathname.startsWith("/api/")) return fail("not_found", 404);
 

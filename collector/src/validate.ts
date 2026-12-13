@@ -19,6 +19,7 @@ export type ErrorCode =
   | "invalid_scam"
   | "invalid_channel"
   | "invalid_lost_money"
+  | "invalid_flagged"
   | "image_too_large"
   | "image_type";
 
@@ -29,6 +30,8 @@ export interface Fields {
   submitter_says_scam: ScamAnswer;
   channel: Channel;
   lost_money: LostMoney | null;
+  /** 1 when the person pressed "Send anyway" after a relevance warning. */
+  flagged: 0 | 1;
 }
 
 /** Raw form values as they come out of FormData (a File for a text field is treated as invalid). */
@@ -37,6 +40,7 @@ export interface RawFields {
   submitter_says_scam: unknown;
   channel: unknown;
   lost_money: unknown;
+  flagged?: unknown;
   hasImage: boolean;
 }
 
@@ -77,6 +81,13 @@ export function validateFields(raw: RawFields): Result<Fields> {
     lostMoney = raw.lost_money;
   }
 
+  // Optional: missing, empty or "0" means not flagged.
+  let flagged: 0 | 1 = 0;
+  if (raw.flagged === "1") flagged = 1;
+  else if (raw.flagged !== null && raw.flagged !== undefined && raw.flagged !== "" && raw.flagged !== "0") {
+    return { ok: false, error: "invalid_flagged" };
+  }
+
   return {
     ok: true,
     value: {
@@ -84,6 +95,7 @@ export function validateFields(raw: RawFields): Result<Fields> {
       submitter_says_scam: raw.submitter_says_scam,
       channel: raw.channel,
       lost_money: lostMoney,
+      flagged,
     },
   };
 }

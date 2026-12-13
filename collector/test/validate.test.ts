@@ -88,8 +88,15 @@ describe("validateFields", () => {
   it("accepts a valid text submission and stores empty lost_money as null", () => {
     expect(validateFields(base)).toEqual({
       ok: true,
-      value: { text: base.text, submitter_says_scam: "yes", channel: "sms", lost_money: null },
+      value: { text: base.text, submitter_says_scam: "yes", channel: "sms", lost_money: null, flagged: 0 },
     });
+  });
+
+  it("reads the optional flagged field strictly", () => {
+    expect(validateFields({ ...base, flagged: "1" })).toMatchObject({ ok: true, value: { flagged: 1 } });
+    expect(validateFields({ ...base, flagged: "0" })).toMatchObject({ ok: true, value: { flagged: 0 } });
+    expect(validateFields({ ...base, flagged: undefined })).toMatchObject({ ok: true, value: { flagged: 0 } });
+    expect(validateFields({ ...base, flagged: "yes" })).toEqual({ ok: false, error: "invalid_flagged" });
   });
 
   it("accepts an image-only submission", () => {

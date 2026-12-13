@@ -29,6 +29,7 @@ interface Row {
   submitter_says_scam: string;
   channel: string;
   lost_money: string | null;
+  flagged: number;
 }
 
 // Our ids are UUIDs and image keys are "<uuid>.<ext>". Checking this before
@@ -73,7 +74,7 @@ function csvPath(): string {
 function main() {
   console.log(`Reading unexported submissions (${target.slice(2)})...`);
   const rows = d1(
-    "SELECT id, created_date, text, image_key, submitter_says_scam, channel, lost_money " +
+    "SELECT id, created_date, text, image_key, submitter_says_scam, channel, lost_money, flagged " +
       "FROM submissions WHERE exported = 0 ORDER BY created_date, id",
   );
   if (rows.length === 0) {
@@ -104,10 +105,12 @@ function main() {
 
   if (exported.length > 0) {
     // UTF-8 BOM so Excel shows accents (é, à) correctly.
-    let csv = "﻿" + csvRow(["id", "created_date", "text", "image_file", "submitter_says_scam", "channel", "lost_money"]);
+    let csv = "﻿" + csvRow(["id", "created_date", "text", "image_file", "submitter_says_scam", "channel", "lost_money", "flagged"]);
     for (const r of exported) {
       const imageFile = r.image_key ? `images/${r.image_key}` : null;
-      csv += csvRow([r.id, r.created_date, r.text, imageFile, r.submitter_says_scam, r.channel, r.lost_money]);
+      csv += csvRow([
+        r.id, r.created_date, r.text, imageFile, r.submitter_says_scam, r.channel, r.lost_money, String(r.flagged),
+      ]);
     }
     // Write to a temp file and rename, so a crash never leaves a half-written CSV.
     const path = csvPath();

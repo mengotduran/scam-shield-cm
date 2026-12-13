@@ -33,6 +33,16 @@ test/            vitest tests
 - Every submission needs a valid Cloudflare Turnstile token, verified on the server. Turnstile is the only third-party script on the page. Note that as a Cloudflare service it does see the visitor's IP, like any website they load.
 - Rate limit: 5 submissions per minute per client. The limiter key is an HMAC of the IP and today's date with a secret salt, computed in memory and never stored. It can't be reversed and changes daily.
 
+**Relevance check (warning only)**
+
+The page warns, but never blocks, when something doesn't look like a mobile money message. The person can always press "Send anyway".
+- **Message text:** checked in the browser against a list of money words in English, French and Pidgin (`public/relevance.js`).
+- **Screenshots:** sent to `POST /api/check-image` as soon as they are added. Workers AI (`@cf/google/gemma-4-26b-a4b-it`) answers whether the image shows a message or a mobile money screen.
+  - The image is only held in memory for that call, never stored or logged.
+  - These checks have their own rate limit (10 per minute per client).
+  - If the AI fails or the free daily allowance (10,000 neurons) runs out, no warning is shown.
+- **Flagged submissions:** if someone sends anyway after a warning, the row gets `flagged = 1`, so likely junk is easy to filter at export time.
+
 **Logging**
 - Workers Logs (`observability`) is turned off in `wrangler.jsonc`, because invocation logs would record request headers including the client IP.
 - The code never logs requests.
@@ -49,7 +59,7 @@ npm run db:migrate:local              # create the table in the local D1 databas
 npm run dev                           # http://localhost:8787
 ```
 
-`wrangler dev` simulates D1, R2 and the rate limiter locally, in `.wrangler/` (gitignored). No Cloudflare account is needed.
+`wrangler dev` simulates D1, R2 and the rate limiter locally, in `.wrangler/` (gitignored). Workers AI has no local version: the screenshot check calls the real service, so it needs `npx wrangler login` and uses the same free daily allowance.
 
 The test keys always pass. To see a failed security check, set `TURNSTILE_SECRET_KEY=2x0000000000000000000000000000000AA` in `.dev.vars` and restart.
 
@@ -136,7 +146,7 @@ This uses your own `wrangler login`, so there are no API tokens to manage.
 - `npm run export -- --local` exports from your local `wrangler dev` data instead.
 - `--out DIR` writes somewhere else.
 
-CSV columns: `id, created_date, text, image_file, submitter_says_scam, channel, lost_money`.
+CSV columns: `id, created_date, text, image_file, submitter_says_scam, channel, lost_money, flagged`. `flagged` is 1 when the person was warned that it didn't look like a mobile money message and sent it anyway.
 
 The text is exactly what the public typed. Load it with pandas, or import it as text in a spreadsheet, rather than double-clicking it open: a message starting with `=` or `+` could be treated as a formula.
 
@@ -144,5 +154,6 @@ The text is exactly what the public typed. Load it with pandas, or import it as 
 
 The free plan covers far more than this form needs:
 - Workers: 100k requests/day
+- Workers AI: 10,000 neurons/day (each screenshot check uses a small part of this; see Workers AI > usage in the dashboard)
 - D1: 5 GB
 - R2: 10 GB storage

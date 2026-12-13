@@ -12,3 +12,8 @@ Collecting and labelling data.
 2. Baseline model (TF-IDF + logistic regression)
 3. Comparison with an LLM and a fine-tuned multilingual model
 4. Telegram bot anyone can use
+
+## Data collection site
+A small anonymous web form (English/French) where people can share mobile money
+scam and real messages. It runs on Cloudflare's free tier and exports new
+submissions into `data/raw/` for labelling. See [collector/README.md](collector/README.md).

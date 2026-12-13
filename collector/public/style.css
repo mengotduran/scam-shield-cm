@@ -71,6 +71,10 @@ textarea {
 
 .turnstile { min-height: 65px; margin-bottom: 0.75rem; }
 .error { color: var(--error); font-weight: 600; }
+.req { color: var(--error); font-weight: 700; }
+/* A required question left unanswered after pressing Send. */
+.missing > legend, .missing > label { color: var(--error); }
+.missing .choice, .missing textarea { border-color: var(--error); }
 .primary {
   display: block; width: 100%; font: inherit; font-weight: 600; padding: 0.85rem;
   border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-fg); cursor: pointer;

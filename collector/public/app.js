@@ -12,6 +12,7 @@ const STRINGS = {
     intro2: "Paste a suspicious SMS or WhatsApp message you received, or add a screenshot: fake \"wrong transfer\" refunds, fake promos or prizes, requests for your PIN or a code, threats that your account will be blocked. Real transaction messages help too.",
     intro3: "This form is anonymous: we don't ask who you are and we don't store your IP address. Please remove names and phone numbers if you can.",
     noscript: "This form needs JavaScript to be turned on.",
+    requiredNote: "Required",
     textLabel: "The message",
     textPlaceholder: "Paste the message here",
     imageLabel: "Screenshot (optional)",
@@ -53,6 +54,7 @@ const STRINGS = {
     intro2: "Collez un SMS ou un message WhatsApp suspect que vous avez reçu, ou ajoutez une capture d'écran : faux remboursements de « transfert par erreur », fausses promos ou faux gains, demandes de votre code PIN ou d'un code, menaces de blocage de votre compte. Les vrais messages de transaction aident aussi.",
     intro3: "Ce formulaire est anonyme : nous ne demandons pas qui vous êtes et nous ne conservons pas votre adresse IP. Si possible, retirez les noms et les numéros de téléphone.",
     noscript: "Ce formulaire a besoin de JavaScript pour fonctionner.",
+    requiredNote: "Obligatoire",
     textLabel: "Le message",
     textPlaceholder: "Collez le message ici",
     imageLabel: "Capture d'écran (facultatif)",
@@ -301,6 +303,7 @@ function onDrop(event) {
 
 function setImage(blob) {
   cleanImage = blob;
+  if (blob) clearMissing("textField", "imageField");
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = blob ? URL.createObjectURL(blob) : null;
   $("previewImg").src = previewUrl || "";
@@ -314,13 +317,28 @@ function checked(name) {
   return el ? el.value : "";
 }
 
-// Same rules as the server, so people get instant feedback.
+// Same rules as the server, so nothing is sent until the required answers are
+// there. Every missing required part is highlighted; the message names the first.
 function localCheck(text) {
-  if (!text && !cleanImage) return "missing_content";
-  if (charCount(text) > MAX_CHARS) return "text_too_long";
-  if (!checked("submitter_says_scam")) return "invalid_scam";
-  if (!checked("channel")) return "invalid_channel";
-  return null;
+  const problems = [];
+  const missingContent = !text && !cleanImage;
+  if (missingContent) problems.push("missing_content");
+  if (charCount(text) > MAX_CHARS) problems.push("text_too_long");
+  const missingScam = !checked("submitter_says_scam");
+  if (missingScam) problems.push("invalid_scam");
+  const missingChannel = !checked("channel");
+  if (missingChannel) problems.push("invalid_channel");
+
+  $("textField").classList.toggle("missing", missingContent);
+  $("imageField").classList.toggle("missing", missingContent);
+  $("scamField").classList.toggle("missing", missingScam);
+  $("channelField").classList.toggle("missing", missingChannel);
+  return problems[0] || null;
+}
+
+// Remove the red highlight as soon as the person fixes that part.
+function clearMissing(...ids) {
+  ids.forEach((id) => $(id).classList.remove("missing"));
 }
 
 async function onSubmit(event) {
@@ -364,6 +382,7 @@ async function onSubmit(event) {
 
 function startOver() {
   $("form").reset();
+  document.querySelectorAll(".missing").forEach((el) => el.classList.remove("missing"));
   setImage(null);
   updateCounter();
   clearError();
@@ -381,7 +400,12 @@ document.querySelectorAll(".lang button").forEach((b) => {
     applyLanguage();
   });
 });
-$("text").addEventListener("input", updateCounter);
+$("text").addEventListener("input", () => {
+  updateCounter();
+  if ($("text").value.trim()) clearMissing("textField", "imageField");
+});
+$("scamField").addEventListener("change", () => clearMissing("scamField"));
+$("channelField").addEventListener("change", () => clearMissing("channelField"));
 $("image").addEventListener("change", () => useImageFile($("image").files[0]));
 document.addEventListener("paste", onPaste);
 document.addEventListener("dragover", onDragOver);

@@ -27,7 +27,8 @@
   <noscript><p class="error" data-i18n="noscript">This form needs JavaScript to be turned on.</p></noscript>
 
   <form id="form" novalidate>
-    <div class="field">
+    <p class="hint"><span class="req" aria-hidden="true">*</span> <span data-i18n="requiredNote">Required</span></p>
+    <div class="field" id="textField">
       <label for="text" data-i18n="textLabel">The message</label>
       <textarea id="text" name="text" rows="6" data-i18n-placeholder="textPlaceholder" placeholder="Paste the message here"></textarea>
       <div class="counter" id="counter"><span id="count">0</span> / 2000</div>
@@ -41,19 +42,19 @@
         <img id="previewImg" alt="">
         <button type="button" id="removeImage" class="link" data-i18n="removeImage">Remove screenshot</button>
       </div>
-      <p class="hint" id="oneRequired" data-i18n="oneRequired">Add the message, a screenshot, or both.</p>
+      <p class="hint" id="oneRequired"><span data-i18n="oneRequired">Add the message, a screenshot, or both.</span> <span class="req" aria-hidden="true">*</span></p>
       <p class="hint desktop-only" data-i18n="desktopHint">On a computer you can also paste a screenshot (Ctrl+V) or drag it onto this page.</p>
     </div>
 
-    <fieldset class="field" id="scamField">
-      <legend data-i18n="scamQ">Is this message a scam?</legend>
+    <fieldset class="field" id="scamField" role="radiogroup" aria-required="true">
+      <legend><span data-i18n="scamQ">Is this message a scam?</span> <span class="req" aria-hidden="true">*</span></legend>
       <label class="choice"><input type="radio" name="submitter_says_scam" value="yes"> <span data-i18n="scamYes">Yes</span></label>
       <label class="choice"><input type="radio" name="submitter_says_scam" value="no"> <span data-i18n="scamNo">No, it's a real message</span></label>
       <label class="choice"><input type="radio" name="submitter_says_scam" value="unsure"> <span data-i18n="scamUnsure">I'm not sure</span></label>
     </fieldset>
 
-    <fieldset class="field" id="channelField">
-      <legend data-i18n="channelQ">Where did you receive it?</legend>
+    <fieldset class="field" id="channelField" role="radiogroup" aria-required="true">
+      <legend><span data-i18n="channelQ">Where did you receive it?</span> <span class="req" aria-hidden="true">*</span></legend>
       <label class="choice"><input type="radio" name="channel" value="sms"> <span>SMS</span></label>
       <label class="choice"><input type="radio" name="channel" value="whatsapp"> <span>WhatsApp</span></label>
       <label class="choice"><input type="radio" name="channel" value="other"> <span data-i18n="other">Other</span></label>

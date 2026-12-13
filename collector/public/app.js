@@ -31,6 +31,10 @@ const STRINGS = {
     preferNot: "Prefer not to say",
     submit: "Send",
     sending: "Sending...",
+    sendAnyway: "Send anyway",
+    checking: "Checking the screenshot...",
+    textWarning: "This doesn't look like a mobile money or money message. If it is, press Send anyway.",
+    imageWarning: "This picture doesn't look like a screenshot of a message or a mobile money screen. If it is, press Send anyway.",
     thanksTitle: "Thank you!",
     thanksBody: "Your message was received. It will help protect people from mobile money scams.",
     again: "Submit another message",
@@ -73,6 +77,10 @@ const STRINGS = {
     preferNot: "Je préfère ne pas répondre",
     submit: "Envoyer",
     sending: "Envoi en cours...",
+    sendAnyway: "Envoyer quand même",
+    checking: "Vérification de la capture...",
+    textWarning: "Ce message ne semble pas concerner le mobile money ou l'argent. Si c'est bien le cas, appuyez sur Envoyer quand même.",
+    imageWarning: "Cette image ne ressemble pas à une capture d'un message ou d'un écran mobile money. Si c'en est une, appuyez sur Envoyer quand même.",
     thanksTitle: "Merci !",
     thanksBody: "Votre message a bien été reçu. Il aidera à protéger les gens contre les arnaques mobile money.",
     again: "Envoyer un autre message",
@@ -99,6 +107,9 @@ let cleanImage = null; // re-encoded JPEG Blob, or null
 let previewUrl = null;
 let lastError = null; // error code currently shown, so it can be re-translated
 let widgetId = null;
+let imageRelevant = null; // AI answer for the current screenshot: true, false, or null (unknown)
+let imageCheck = null; // pending check for the current screenshot
+let warned = false; // warnings were shown; the next press of the button sends anyway
 
 // ?lang=fr or ?lang=en wins (handy for sharing links), then the browser language.
 function pickLanguage() {
@@ -303,11 +314,87 @@ function onDrop(event) {
 
 function setImage(blob) {
   cleanImage = blob;
+  imageRelevant = null;
+  imageCheck = blob ? checkImage(blob) : null;
+  hideWarning("imageWarning");
   if (blob) clearMissing("textField", "imageField");
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = blob ? URL.createObjectURL(blob) : null;
   $("previewImg").src = previewUrl || "";
   $("preview").hidden = !blob;
+}
+
+// ---- Relevance warnings ----------------------------------------------------
+// Warn (never block) when a message or screenshot doesn't look like it is
+// about mobile money. Text is checked here with keywords (relevance.js);
+// screenshots are checked by the server with Workers AI as soon as they are
+// added, so the answer is usually ready by the time the person presses Send.
+
+async function checkImage(blob) {
+  const body = new FormData();
+  body.append("image", blob, "screenshot.jpg");
+  let relevant = null;
+  try {
+    const res = await fetch("/api/check-image", { method: "POST", body });
+    const data = await res.json();
+    if (data.ok && typeof data.relevant === "boolean") relevant = data.relevant;
+  } catch {
+    // Offline or server problem: no warning.
+  }
+  // Ignore the answer if the person has replaced or removed the screenshot meanwhile.
+  if (cleanImage === blob) {
+    imageRelevant = relevant;
+    if (relevant === false) showWarning("imageWarning");
+  }
+  return relevant;
+}
+
+function showWarning(id) {
+  const el = $(id);
+  el.dataset.i18n = id; // so a language switch re-translates it
+  el.textContent = STRINGS[lang][id];
+  el.hidden = false;
+}
+
+function hideWarning(id) {
+  $(id).hidden = true;
+  resetWarned();
+}
+
+function resetWarned() {
+  warned = false;
+  setButtonLabel("submit");
+}
+
+function setButtonLabel(key) {
+  const button = $("submit");
+  button.dataset.i18n = key;
+  button.textContent = STRINGS[lang][key];
+}
+
+/** Wait for the screenshot check, but never longer than a few seconds. */
+function waitForImageCheck() {
+  if (!imageCheck) return Promise.resolve();
+  return Promise.race([imageCheck, new Promise((r) => setTimeout(r, 8000))]);
+}
+
+/** Show any warnings. Returns true when the person should look before sending. */
+async function relevanceWarnings(text) {
+  if (cleanImage && imageRelevant === null && imageCheck) {
+    setButtonLabel("checking");
+    $("submit").disabled = true;
+    await waitForImageCheck();
+    $("submit").disabled = false;
+    setButtonLabel("submit");
+  }
+  const textLooksOff = Boolean(text) && !window.ScamShieldRelevance.looksLikeMoneyMessage(text);
+  // A short caption next to a good screenshot ("see this") is fine.
+  const warnText = textLooksOff && imageRelevant !== true;
+  const warnImage = Boolean(cleanImage) && imageRelevant === false;
+
+  if (warnText) showWarning("textWarning");
+  if (warnImage) showWarning("imageWarning");
+  return warnText || warnImage;
 }
 
 // ---- Submit ----------------------------------------------------------------
@@ -348,6 +435,17 @@ async function onSubmit(event) {
   const problem = localCheck(text);
   if (problem) return showError(problem);
 
+  // First press: if something looks off, show the warning and turn the button
+  // into "Send anyway". The second press sends it, marked as flagged.
+  if (!warned && (await relevanceWarnings(text))) {
+    warned = true;
+    setButtonLabel("sendAnyway");
+    const first = [$("textWarning"), $("imageWarning")].find((el) => !el.hidden);
+    first.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  const flagged = warned;
+
   // Built by hand so the original (uncleaned) file input is never included.
   const body = new FormData();
   body.append("text", text);
@@ -355,6 +453,7 @@ async function onSubmit(event) {
   body.append("submitter_says_scam", checked("submitter_says_scam"));
   body.append("channel", checked("channel"));
   body.append("lost_money", checked("lost_money"));
+  body.append("flagged", flagged ? "1" : "0");
   body.append("cf-turnstile-response", turnstileToken());
 
   const button = $("submit");
@@ -364,6 +463,7 @@ async function onSubmit(event) {
     const res = await fetch("/api/submit", { method: "POST", body });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.ok) {
+      resetWarned();
       $("form").hidden = true;
       $("thanks").hidden = false;
       $("thanks").focus();
@@ -375,7 +475,7 @@ async function onSubmit(event) {
     showError("network");
   } finally {
     button.disabled = false;
-    button.textContent = STRINGS[lang].submit;
+    button.textContent = STRINGS[lang][button.dataset.i18n];
     resetTurnstile();
   }
 }
@@ -384,6 +484,7 @@ function startOver() {
   $("form").reset();
   document.querySelectorAll(".missing").forEach((el) => el.classList.remove("missing"));
   setImage(null);
+  hideWarning("textWarning");
   updateCounter();
   clearError();
   $("thanks").hidden = true;
@@ -402,6 +503,7 @@ document.querySelectorAll(".lang button").forEach((b) => {
 });
 $("text").addEventListener("input", () => {
   updateCounter();
+  if (!$("textWarning").hidden) hideWarning("textWarning");
   if ($("text").value.trim()) clearMissing("textField", "imageField");
 });
 $("scamField").addEventListener("change", () => clearMissing("scamField"));

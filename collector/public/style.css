@@ -7,6 +7,7 @@
   --accent-fg: #ffffff;
   --error: #b00020;
   --note-bg: #eef6f2;
+  --warn: #8a5300;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -19,6 +20,7 @@
     --accent-fg: #0b1a14;
     --error: #ff7a8a;
     --note-bg: #1c2a24;
+    --warn: #f2b84b;
   }
 }
 
@@ -71,6 +73,7 @@ textarea {
 
 .turnstile { min-height: 65px; margin-bottom: 0.75rem; }
 .error { color: var(--error); font-weight: 600; }
+.warning { color: var(--warn); font-weight: 600; margin: 0.5rem 0 0; }
 .req { color: var(--error); font-weight: 700; }
 /* A required question left unanswered after pressing Send. */
 .missing > legend, .missing > label { color: var(--error); }

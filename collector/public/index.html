@@ -9,6 +9,7 @@
 <!-- Filled in by the Worker from the TURNSTILE_SITE_KEY variable. -->
 <meta name="turnstile-sitekey" content="">
 <link rel="stylesheet" href="/style.css">
+<script src="/relevance.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
 </head>
@@ -32,12 +33,14 @@
       <label for="text" data-i18n="textLabel">The message</label>
       <textarea id="text" name="text" rows="6" data-i18n-placeholder="textPlaceholder" placeholder="Paste the message here"></textarea>
       <div class="counter" id="counter"><span id="count">0</span> / 2000</div>
+      <p id="textWarning" class="warning" role="status" hidden></p>
     </div>
 
     <div class="field" id="imageField">
       <label for="image" data-i18n="imageLabel">Screenshot (optional)</label>
       <!-- No name attribute: the original file is never sent, only the cleaned copy. -->
       <input id="image" type="file" accept="image/*">
+      <p id="imageWarning" class="warning" role="status" hidden></p>
       <div id="preview" class="preview" hidden>
         <img id="previewImg" alt="">
         <button type="button" id="removeImage" class="link" data-i18n="removeImage">Remove screenshot</button>

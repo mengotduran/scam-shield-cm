@@ -20,7 +20,7 @@
       "database_name": "scamshield-collector",
       // Replace with the id printed by `wrangler d1 create scamshield-collector`.
       // Not a secret. Local dev works without it.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "16da169d-1b26-4b89-95ea-d8e0b3d29157",
       "migrations_dir": "migrations"
     }
   ],

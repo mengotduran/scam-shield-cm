@@ -45,9 +45,9 @@
   ],
 
   "vars": {
-    // Public Turnstile site key (safe to commit). This is Cloudflare's
-    // always-pass test key; replace it with your real site key before deploying.
-    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+    // Public Turnstile site key (safe to commit). For local development with
+    // Cloudflare's always-pass test keys, see .dev.vars.example.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGtQayxfoSagYSQy"
   },
 
   // Workers Logs would record request headers and the cf object, which can

@@ -17,6 +17,7 @@ const STRINGS = {
     imageLabel: "Screenshot (optional)",
     removeImage: "Remove screenshot",
     oneRequired: "Add the message, a screenshot, or both.",
+    desktopHint: "On a computer you can also paste a screenshot (Ctrl+V) or drag it onto this page.",
     scamQ: "Is this message a scam?",
     scamYes: "Yes",
     scamNo: "No, it's a real message",
@@ -57,6 +58,7 @@ const STRINGS = {
     imageLabel: "Capture d'écran (facultatif)",
     removeImage: "Retirer la capture",
     oneRequired: "Ajoutez le message, une capture d'écran, ou les deux.",
+    desktopHint: "Sur ordinateur, vous pouvez aussi coller une capture (Ctrl+V) ou la glisser sur cette page.",
     scamQ: "Ce message est-il une arnaque ?",
     scamYes: "Oui",
     scamNo: "Non, c'est un vrai message",
@@ -210,9 +212,10 @@ async function cleanScreenshot(file) {
   throw new Error("too_large");
 }
 
-async function onImageChosen() {
+// Every way of adding a screenshot (file picker, paste, drag and drop) ends
+// here, so they all get the same cleaning.
+async function useImageFile(file) {
   clearError();
-  const file = $("image").files[0];
   setImage(null);
   if (!file) return;
   try {
@@ -221,6 +224,49 @@ async function onImageChosen() {
     $("image").value = "";
     showError(e.message === "too_large" ? "image_too_large" : "image_type");
   }
+}
+
+function firstImage(files) {
+  return [...(files || [])].find((f) => f.type.startsWith("image/")) || null;
+}
+
+// Paste a screenshot from the clipboard anywhere on the page (Ctrl+V).
+// Pasting plain text into the message box still works as normal.
+function onPaste(event) {
+  if ($("form").hidden) return;
+  const file = firstImage(event.clipboardData && event.clipboardData.files);
+  if (!file) return;
+  $("image").value = "";
+  useImageFile(file);
+}
+
+// Drag and drop an image file anywhere on the page. Without preventDefault
+// the browser would leave our page and open the dropped file instead.
+function isFileDrag(event) {
+  return event.dataTransfer && [...event.dataTransfer.types].includes("Files");
+}
+
+function onDragOver(event) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = $("form").hidden ? "none" : "copy";
+  $("imageField").classList.add("dragging");
+}
+
+function onDragEnd() {
+  $("imageField").classList.remove("dragging");
+}
+
+function onDrop(event) {
+  if (!isFileDrag(event)) return;
+  event.preventDefault();
+  onDragEnd();
+  if ($("form").hidden) return;
+  const files = event.dataTransfer.files;
+  if (!files.length) return;
+  $("image").value = "";
+  // A non-image file goes through anyway, so the person gets the "can't be used" message.
+  useImageFile(firstImage(files) || files[0]);
 }
 
 function setImage(blob) {
@@ -306,7 +352,14 @@ document.querySelectorAll(".lang button").forEach((b) => {
   });
 });
 $("text").addEventListener("input", updateCounter);
-$("image").addEventListener("change", onImageChosen);
+$("image").addEventListener("change", () => useImageFile($("image").files[0]));
+document.addEventListener("paste", onPaste);
+document.addEventListener("dragover", onDragOver);
+document.addEventListener("dragleave", (e) => {
+  // Only when the pointer leaves the window, not when it moves between elements.
+  if (!e.relatedTarget) onDragEnd();
+});
+document.addEventListener("drop", onDrop);
 $("removeImage").addEventListener("click", () => {
   $("image").value = "";
   setImage(null);

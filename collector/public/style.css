@@ -60,6 +60,11 @@ textarea {
 .choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
 .choice:has(input:checked) { border-color: var(--accent); }
 
+/* Paste and drag and drop are for computers; phones don't need the hint. */
+.desktop-only { display: none; }
+@media (hover: hover) and (pointer: fine) { .desktop-only { display: block; } }
+#imageField.dragging { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: 6px; }
+
 .preview { margin-top: 0.5rem; }
 .preview img { display: block; max-width: 100%; max-height: 16rem; border: 1px solid var(--border); border-radius: 6px; }
 .link { font: inherit; background: none; border: 0; padding: 0.4rem 0; color: var(--accent); text-decoration: underline; cursor: pointer; }

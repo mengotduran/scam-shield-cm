@@ -33,7 +33,7 @@
       <div class="counter"><span id="count">0</span> / 2000</div>
     </div>
 
-    <div class="field">
+    <div class="field" id="imageField">
       <label for="image" data-i18n="imageLabel">Screenshot (optional)</label>
       <!-- No name attribute: the original file is never sent, only the cleaned copy. -->
       <input id="image" type="file" accept="image/*">
@@ -42,6 +42,7 @@
         <button type="button" id="removeImage" class="link" data-i18n="removeImage">Remove screenshot</button>
       </div>
       <p class="hint" data-i18n="oneRequired">Add the message, a screenshot, or both.</p>
+      <p class="hint desktop-only" data-i18n="desktopHint">On a computer you can also paste a screenshot (Ctrl+V) or drag it onto this page.</p>
     </div>
 
     <fieldset class="field">

@@ -25,7 +25,7 @@ test/            vitest tests
 - No IP address, user agent, exact time, cookies or analytics.
 
 **Screenshots**
-- The browser redraws the screenshot on a canvas and re-exports it as a JPEG of at most 1600px, before upload. This strips EXIF data such as GPS location and phone model. The original file is never sent.
+- The browser redraws the screenshot on a canvas and re-exports it as a JPEG of at most 1600px, before upload. This applies however it was added: file picker, paste (Ctrl+V) or drag and drop. This strips EXIF data such as GPS location and phone model. The original file is never sent.
 - The server accepts only JPEG, PNG or WebP, checked by the file's first bytes (magic bytes), up to 5 MB.
 - Screenshots go to a **private** R2 bucket, with no public URL. Only the Worker (to write) and your own wrangler login (to export) can reach them.
 

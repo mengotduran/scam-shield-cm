@@ -57,6 +57,9 @@ async function rateLimitKey(request: Request, salt: string): Promise<string> {
 }
 
 async function handleSubmit(request: Request, env: Env): Promise<Response> {
+  // Fail closed if the Worker was deployed without its secrets.
+  if (!env.TURNSTILE_SECRET_KEY || !env.RATE_LIMIT_SALT) return fail("server_error", 500);
+
   // Check the declared size before reading the body.
   const length = Number(request.headers.get("content-length"));
   if (!length) return fail("bad_request", 411);

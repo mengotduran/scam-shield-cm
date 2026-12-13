@@ -122,11 +122,31 @@ function applyLanguage() {
   renderTurnstile(); // the widget has its own text, so redraw it in the new language
 }
 
+// Where each error is shown: right below the part of the form it is about,
+// so people on a phone see it without hunting. Anything else goes above Send.
+const ERROR_PLACES = {
+  missing_content: "oneRequired",
+  image_type: "oneRequired",
+  image_too_large: "oneRequired",
+  text_too_long: "counter",
+  invalid_scam: "scamField",
+  invalid_channel: "channelField",
+  invalid_lost_money: "lostField",
+};
+
 function showError(code) {
   lastError = code;
   const errors = STRINGS[lang].errors;
-  $("error").textContent = errors[code] || errors.default;
-  $("error").hidden = false;
+  const el = $("error");
+  const wasHidden = el.hidden;
+  el.textContent = errors[code] || errors.default;
+  const anchor = $(ERROR_PLACES[code] || "turnstile");
+  // In a fieldset, add it as the last line inside; otherwise right after the anchor.
+  if (anchor.tagName === "FIELDSET") anchor.appendChild(el);
+  else anchor.after(el);
+  el.hidden = false;
+  // Not when only re-translating an error that's already on screen.
+  if (wasHidden) el.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function clearError() {
@@ -172,11 +192,7 @@ function resetTurnstile() {
 
 // ---- Screenshot cleaning ---------------------------------------------------
 
-function decode(file) {
-  if ("createImageBitmap" in window) {
-    // "from-image" applies the EXIF rotation before we throw the EXIF away.
-    return createImageBitmap(file, { imageOrientation: "from-image" });
-  }
+function decodeWithImg(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
@@ -186,6 +202,18 @@ function decode(file) {
   });
 }
 
+// An <img> works in every browser, applies the photo's EXIF rotation, and on
+// iPhone also opens HEIC photos. createImageBitmap is only a fallback, and is
+// called without options: older iOS throws on imageOrientation: "from-image".
+async function decode(file) {
+  try {
+    return await decodeWithImg(file);
+  } catch {
+    if ("createImageBitmap" in window) return createImageBitmap(file);
+    throw new Error("decode");
+  }
+}
+
 /**
  * Redraw the picture on a canvas and export a fresh JPEG. The new file only
  * contains pixels: EXIF data such as GPS location, phone model and the time
@@ -193,8 +221,9 @@ function decode(file) {
  */
 async function cleanScreenshot(file) {
   const source = await decode(file);
-  const w = source.width;
-  const h = source.height;
+  const w = source.naturalWidth || source.width;
+  const h = source.naturalHeight || source.height;
+  if (!w || !h) throw new Error("decode");
   const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(w * scale));
@@ -207,7 +236,8 @@ async function cleanScreenshot(file) {
 
   for (const quality of [0.85, 0.7, 0.5]) {
     const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", quality));
-    if (blob && blob.size <= MAX_BYTES) return blob;
+    if (!blob) throw new Error("decode"); // the browser could not encode this image
+    if (blob.size <= MAX_BYTES) return blob;
   }
   throw new Error("too_large");
 }

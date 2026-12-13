@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help me fight mobile money scams</title>
+<meta name="description" content="Share a suspicious mobile money message to help build ScamShield CM, a free scam detector for Cameroon.">
+<meta name="referrer" content="no-referrer">
+<!-- Filled in by the Worker from the TURNSTILE_SITE_KEY variable. -->
+<meta name="turnstile-sitekey" content="">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
+</head>
+<body>
+<main>
+  <nav class="lang" aria-label="Language">
+    <button type="button" data-lang="en" aria-pressed="true">EN</button>
+    <button type="button" data-lang="fr" aria-pressed="false">FR</button>
+  </nav>
+
+  <h1 data-i18n="title">Help me fight mobile money scams</h1>
+  <p data-i18n="intro1">I'm building ScamShield CM, a free tool that detects mobile money scam messages in English, French and Pidgin.</p>
+  <p data-i18n="intro2">Paste a suspicious SMS or WhatsApp message you received, or add a screenshot: fake "wrong transfer" refunds, fake promos or prizes, requests for your PIN or a code, threats that your account will be blocked. Real transaction messages help too.</p>
+  <p class="note" data-i18n="intro3">This form is anonymous: we don't ask who you are and we don't store your IP address. Please remove names and phone numbers if you can.</p>
+
+  <noscript><p class="error" data-i18n="noscript">This form needs JavaScript to be turned on.</p></noscript>
+
+  <form id="form" novalidate>
+    <div class="field">
+      <label for="text" data-i18n="textLabel">The message</label>
+      <textarea id="text" name="text" rows="6" data-i18n-placeholder="textPlaceholder" placeholder="Paste the message here"></textarea>
+      <div class="counter"><span id="count">0</span> / 2000</div>
+    </div>
+
+    <div class="field">
+      <label for="image" data-i18n="imageLabel">Screenshot (optional)</label>
+      <!-- No name attribute: the original file is never sent, only the cleaned copy. -->
+      <input id="image" type="file" accept="image/*">
+      <div id="preview" class="preview" hidden>
+        <img id="previewImg" alt="">
+        <button type="button" id="removeImage" class="link" data-i18n="removeImage">Remove screenshot</button>
+      </div>
+      <p class="hint" data-i18n="oneRequired">Add the message, a screenshot, or both.</p>
+    </div>
+
+    <fieldset class="field">
+      <legend data-i18n="scamQ">Is this message a scam?</legend>
+      <label class="choice"><input type="radio" name="submitter_says_scam" value="yes"> <span data-i18n="scamYes">Yes</span></label>
+      <label class="choice"><input type="radio" name="submitter_says_scam" value="no"> <span data-i18n="scamNo">No, it's a real message</span></label>
+      <label class="choice"><input type="radio" name="submitter_says_scam" value="unsure"> <span data-i18n="scamUnsure">I'm not sure</span></label>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend data-i18n="channelQ">Where did you receive it?</legend>
+      <label class="choice"><input type="radio" name="channel" value="sms"> <span>SMS</span></label>
+      <label class="choice"><input type="radio" name="channel" value="whatsapp"> <span>WhatsApp</span></label>
+      <label class="choice"><input type="radio" name="channel" value="other"> <span data-i18n="other">Other</span></label>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend data-i18n="lostQ">Did you lose money because of it? (optional)</legend>
+      <label class="choice"><input type="radio" name="lost_money" value="yes"> <span data-i18n="yes">Yes</span></label>
+      <label class="choice"><input type="radio" name="lost_money" value="no"> <span data-i18n="no">No</span></label>
+      <label class="choice"><input type="radio" name="lost_money" value="prefer_not"> <span data-i18n="preferNot">Prefer not to say</span></label>
+    </fieldset>
+
+    <div id="turnstile" class="turnstile"></div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <button type="submit" id="submit" class="primary" data-i18n="submit">Send</button>
+  </form>
+
+  <section id="thanks" class="thanks" hidden tabindex="-1">
+    <h2 data-i18n="thanksTitle">Thank you!</h2>
+    <p data-i18n="thanksBody">Your message was received. It will help protect people from mobile money scams.</p>
+    <button type="button" id="again" class="primary" data-i18n="again">Submit another message</button>
+  </section>
+</main>
+</body>
+</html>

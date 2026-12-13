@@ -1,0 +1,5 @@
+# Headers for static files. The HTML page gets its full security headers
+# (including the Content-Security-Policy) from the Worker in src/index.ts.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

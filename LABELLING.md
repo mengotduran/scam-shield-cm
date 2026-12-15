@@ -15,6 +15,8 @@ Messages are grouped by label, then by operator or language. All files have the 
 | `data/scam/orange.csv` | Scams that pretend to be Orange or Orange Money, in English or French |
 | `data/scam/pidgin.csv` | Scams in Pidgin, whoever they pretend to be |
 | `data/unsure.csv` | Messages labelled `unsure`, kept out of training |
+| `data/sources.csv` | Where each message came from: one row per source, with its link, date and notes |
+| `data/raw/web/` | Screenshots found online, named after their source (`S0001.jpg`) |
 
 - **Pidgin wins.** A Pidgin message goes in the `pidgin.csv` file even if it is about MTN or Orange. Write the operator in `notes`.
 - **No clear operator.** A scam that names no operator (for example a fake relative asking for money) goes in the file of the operator it asks you to pay with. If there is none, use `mtn.csv` and write "no operator" in `notes`.
@@ -28,7 +30,10 @@ Messages are grouped by label, then by operator or language. All files have the 
 | `label` | `scam`, `legit` or `unsure` |
 | `category` | One category from the lists below |
 | `language` | `en`, `fr`, `pidgin` or `mixed` |
-| `source` | `sms`, `whatsapp` or `other` |
+| `channel` | `sms`, `whatsapp` or `other` (USSD pop-ups and anything else are `other`) |
+| `country` | Two-letter country code, normally `cm`. Only Cameroon messages are kept |
+| `source_id` | The source in `data/sources.csv`, such as `S0007` |
+| `test_ok` | `yes` for a message someone actually received. `no` if it was quoted, recreated in a poster or written as an example (see rule 6) |
 | `date_collected` | The date you added it, as YYYY-MM-DD |
 | `notes` | Anything useful: sender looked like a personal number, screenshot only, unsure why, etc. |
 
@@ -79,8 +84,10 @@ Collecting these matters as much as collecting scams. They teach the model what 
 3. **A promo you cannot verify is `unsure`,** not `legit`.
 4. **One message per row.** If a scam came as a conversation, use the first message that contains the scam attempt.
 5. **Duplicates:** if the text is identical, keep one. If it is the same template with different amounts or names, keep up to 3.
-6. **Never invent messages.** If you ever add made-up examples, set `source` to `synthetic` and never put them in the test set.
-7. **Protect the test set.** When you reach 300 messages, move a random 20% of each file into the same path under `data/test/` (for example `data/test/scam/mtn.csv`) and do not look at them while building the model.
+6. **Never invent messages.** Examples that were quoted in an article, recreated in a warning poster or written by an organisation are not real received messages: set `test_ok` to `no`. The same goes for anything made up, which also needs "synthetic" in `notes`.
+7. **Protect the test set.** When you reach 300 messages, move a random 20% of each file into the same path under `data/test/` (for example `data/test/scam/mtn.csv`) and do not look at them while building the model. Only rows with `test_ok` = `yes` may go into the test set.
+8. **Real messages triggered by a scammer are `legit`.** A genuine operator message such as "Vous allez faire un retrait... entrez le #150#" or "Enter your PIN code to confirm this transaction" is real text, even if a scammer caused it. Label it `legit` and write "scammer-triggered" in `notes`.
+9. **Sender names are not part of the text.** If the phone shows the sender ("MobileMoney", "OrangeMoney") above the message, leave it out of `text`. If the scammer typed it inside the message itself, keep it: that is a red flag.
 
 ## Changes to this guide
 
@@ -89,4 +96,5 @@ If you change a rule, write the date and the change here, and recheck earlier me
 | Date | Change |
 | --- | --- |
 | 2026-12-13 | First version |
+| 2026-12-15 | Renamed `source` to `channel`. Added `country`, `source_id`, `test_ok`, `data/sources.csv` and rules 8 and 9. Rule 6 now covers quoted and recreated examples. |
 | 2026-12-15 | Split `data/messages.csv` into `data/real/` and `data/scam/` files by operator and Pidgin, plus `data/unsure.csv`. Ids now carry the file's group. The test set mirrors the same files under `data/test/`. |

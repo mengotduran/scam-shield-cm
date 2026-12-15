@@ -7,10 +7,12 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const SCAM_ANSWERS = ["yes", "no", "unsure"] as const;
 const CHANNELS = ["sms", "whatsapp", "other"] as const;
 const LOST_MONEY_ANSWERS = ["yes", "no", "prefer_not"] as const;
+const SENDERS = ["name", "phone_number", "unknown"] as const;
 
 export type ScamAnswer = (typeof SCAM_ANSWERS)[number];
 export type Channel = (typeof CHANNELS)[number];
 export type LostMoney = (typeof LOST_MONEY_ANSWERS)[number];
+export type Sender = (typeof SENDERS)[number];
 
 /** Error codes returned to the page, which translates them into EN/FR. */
 export type ErrorCode =
@@ -19,6 +21,7 @@ export type ErrorCode =
   | "invalid_scam"
   | "invalid_channel"
   | "invalid_lost_money"
+  | "invalid_sender"
   | "invalid_flagged"
   | "image_too_large"
   | "image_type";
@@ -30,6 +33,8 @@ export interface Fields {
   submitter_says_scam: ScamAnswer;
   channel: Channel;
   lost_money: LostMoney | null;
+  /** Whether it came from a name (like "OrangeMoney") or a phone number. Never the number itself. */
+  sender: Sender | null;
   /** 1 when the person pressed "Send anyway" after a relevance warning. */
   flagged: 0 | 1;
 }
@@ -40,6 +45,7 @@ export interface RawFields {
   submitter_says_scam: unknown;
   channel: unknown;
   lost_money: unknown;
+  sender?: unknown;
   flagged?: unknown;
   hasImage: boolean;
 }
@@ -81,6 +87,13 @@ export function validateFields(raw: RawFields): Result<Fields> {
     lostMoney = raw.lost_money;
   }
 
+  // Optional, like lost_money.
+  let sender: Sender | null = null;
+  if (raw.sender !== null && raw.sender !== undefined && raw.sender !== "") {
+    if (!isOneOf(raw.sender, SENDERS)) return { ok: false, error: "invalid_sender" };
+    sender = raw.sender;
+  }
+
   // Optional: missing, empty or "0" means not flagged.
   let flagged: 0 | 1 = 0;
   if (raw.flagged === "1") flagged = 1;
@@ -95,6 +108,7 @@ export function validateFields(raw: RawFields): Result<Fields> {
       submitter_says_scam: raw.submitter_says_scam,
       channel: raw.channel,
       lost_money: lostMoney,
+      sender,
       flagged,
     },
   };

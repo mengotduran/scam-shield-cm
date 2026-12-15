@@ -25,6 +25,10 @@ const STRINGS = {
     scamUnsure: "I'm not sure",
     channelQ: "Where did you receive it?",
     other: "Other",
+    senderQ: "Who was it from? (optional)",
+    senderName: "A name, like MobileMoney or OrangeMoney",
+    senderNumber: "A phone number",
+    senderUnknown: "I don't know",
     lostQ: "Did you lose money because of it? (optional)",
     yes: "Yes",
     no: "No",
@@ -44,6 +48,7 @@ const STRINGS = {
       invalid_scam: "Please answer: is this message a scam?",
       invalid_channel: "Please say where you received the message.",
       invalid_lost_money: "Please choose an answer about losing money, or leave it empty.",
+      invalid_sender: "Please choose who the message was from, or leave it empty.",
       image_too_large: "This screenshot is too large. Please try a smaller one.",
       image_type: "This file can't be used. Please add a JPEG, PNG or WebP screenshot.",
       captcha: "The security check did not pass. Please wait for it to finish and try again.",
@@ -71,6 +76,10 @@ const STRINGS = {
     scamUnsure: "Je ne sais pas",
     channelQ: "Où l'avez-vous reçu ?",
     other: "Autre",
+    senderQ: "Qui l'a envoyé ? (facultatif)",
+    senderName: "Un nom, comme MobileMoney ou OrangeMoney",
+    senderNumber: "Un numéro de téléphone",
+    senderUnknown: "Je ne sais pas",
     lostQ: "Avez-vous perdu de l'argent à cause de ce message ? (facultatif)",
     yes: "Oui",
     no: "Non",
@@ -90,6 +99,7 @@ const STRINGS = {
       invalid_scam: "Merci de répondre : ce message est-il une arnaque ?",
       invalid_channel: "Merci d'indiquer où vous avez reçu le message.",
       invalid_lost_money: "Choisissez une réponse sur la perte d'argent, ou laissez vide.",
+      invalid_sender: "Choisissez qui a envoyé le message, ou laissez vide.",
       image_too_large: "Cette capture est trop lourde. Essayez une image plus petite.",
       image_type: "Ce fichier n'est pas utilisable. Ajoutez une capture JPEG, PNG ou WebP.",
       captcha: "La vérification de sécurité a échoué. Attendez qu'elle se termine et réessayez.",
@@ -145,6 +155,7 @@ const ERROR_PLACES = {
   invalid_scam: "scamField",
   invalid_channel: "channelField",
   invalid_lost_money: "lostField",
+  invalid_sender: "senderField",
 };
 
 function showError(code) {
@@ -453,6 +464,7 @@ async function onSubmit(event) {
   body.append("submitter_says_scam", checked("submitter_says_scam"));
   body.append("channel", checked("channel"));
   body.append("lost_money", checked("lost_money"));
+  body.append("sender", checked("sender"));
   body.append("flagged", flagged ? "1" : "0");
   body.append("cf-turnstile-response", turnstileToken());
 

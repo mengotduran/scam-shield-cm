@@ -88,7 +88,7 @@ describe("validateFields", () => {
   it("accepts a valid text submission and stores empty lost_money as null", () => {
     expect(validateFields(base)).toEqual({
       ok: true,
-      value: { text: base.text, submitter_says_scam: "yes", channel: "sms", lost_money: null, flagged: 0 },
+      value: { text: base.text, submitter_says_scam: "yes", channel: "sms", lost_money: null, sender: null, flagged: 0 },
     });
   });
 
@@ -97,6 +97,16 @@ describe("validateFields", () => {
     expect(validateFields({ ...base, flagged: "0" })).toMatchObject({ ok: true, value: { flagged: 0 } });
     expect(validateFields({ ...base, flagged: undefined })).toMatchObject({ ok: true, value: { flagged: 0 } });
     expect(validateFields({ ...base, flagged: "yes" })).toEqual({ ok: false, error: "invalid_flagged" });
+  });
+
+  it("accepts the optional sender type and nothing else", () => {
+    for (const v of ["name", "phone_number", "unknown"]) {
+      expect(validateFields({ ...base, sender: v })).toMatchObject({ ok: true, value: { sender: v } });
+    }
+    expect(validateFields({ ...base, sender: "" })).toMatchObject({ ok: true, value: { sender: null } });
+    // An actual number is never accepted, only the type.
+    expect(validateFields({ ...base, sender: "+237670000000" })).toEqual({ ok: false, error: "invalid_sender" });
+    expect(validateFields({ ...base, sender: "OrangeMoney" })).toEqual({ ok: false, error: "invalid_sender" });
   });
 
   it("accepts an image-only submission", () => {

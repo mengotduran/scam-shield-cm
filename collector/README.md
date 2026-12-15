@@ -146,7 +146,7 @@ This uses your own `wrangler login`, so there are no API tokens to manage.
 - `npm run export -- --local` exports from your local `wrangler dev` data instead.
 - `--out DIR` writes somewhere else.
 
-CSV columns: `id, created_date, text, image_file, submitter_says_scam, channel, lost_money, flagged`. `flagged` is 1 when the person was warned that it didn't look like a mobile money message and sent it anyway.
+CSV columns: `id, created_date, text, image_file, submitter_says_scam, channel, lost_money, sender, flagged`. `sender` is `name` (an operator name such as MobileMoney or OrangeMoney), `phone_number`, `unknown`, or empty when not answered; the number itself is never collected. `flagged` is 1 when the person was warned that it didn't look like a mobile money message and sent it anyway.
 
 The text is exactly what the public typed. Load it with pandas, or import it as text in a spreadsheet, rather than double-clicking it open: a message starting with `=` or `+` could be treated as a formula.
 

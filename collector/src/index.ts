@@ -91,6 +91,7 @@ async function handleSubmit(request: Request, env: Env): Promise<Response> {
     submitter_says_scam: form.get("submitter_says_scam"),
     channel: form.get("channel"),
     lost_money: form.get("lost_money"),
+    sender: form.get("sender"),
     flagged: form.get("flagged"),
     hasImage: imageFile !== null,
   });
@@ -114,13 +115,13 @@ async function handleSubmit(request: Request, env: Env): Promise<Response> {
     await env.IMAGES.put(imageKey, image.bytes, { httpMetadata: { contentType: image.kind.contentType } });
   }
 
-  const { text, submitter_says_scam, channel, lost_money, flagged } = fields.value;
+  const { text, submitter_says_scam, channel, lost_money, sender, flagged } = fields.value;
   try {
     await env.DB.prepare(
-      `INSERT INTO submissions (id, created_date, text, image_key, submitter_says_scam, channel, lost_money, flagged)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO submissions (id, created_date, text, image_key, submitter_says_scam, channel, lost_money, sender, flagged)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, submissionDate(), text, imageKey, submitter_says_scam, channel, lost_money, flagged)
+      .bind(id, submissionDate(), text, imageKey, submitter_says_scam, channel, lost_money, sender, flagged)
       .run();
   } catch {
     // Don't leave an orphaned screenshot behind.

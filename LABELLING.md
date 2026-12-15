@@ -1,12 +1,29 @@
 # Labelling Guide
 
-This guide defines how every message in `data/messages.csv` is labelled, so labels stay consistent from the first message to the last.
+This guide defines how every message in `data/` is labelled, so labels stay consistent from the first message to the last.
+
+## Files
+
+Messages are grouped by label, then by operator or language. All files have the same columns.
+
+| File | What goes in it |
+| --- | --- |
+| `data/real/mtn.csv` | Real (`legit`) MTN Mobile Money messages in English or French |
+| `data/real/orange.csv` | Real (`legit`) Orange Money messages in English or French |
+| `data/real/pidgin.csv` | Real (`legit`) messages in Pidgin, from any operator or person |
+| `data/scam/mtn.csv` | Scams that pretend to be MTN or MoMo, in English or French |
+| `data/scam/orange.csv` | Scams that pretend to be Orange or Orange Money, in English or French |
+| `data/scam/pidgin.csv` | Scams in Pidgin, whoever they pretend to be |
+| `data/unsure.csv` | Messages labelled `unsure`, kept out of training |
+
+- **Pidgin wins.** A Pidgin message goes in the `pidgin.csv` file even if it is about MTN or Orange. Write the operator in `notes`.
+- **No clear operator.** A scam that names no operator (for example a fake relative asking for money) goes in the file of the operator it asks you to pay with. If there is none, use `mtn.csv` and write "no operator" in `notes`.
 
 ## Columns
 
 | Column | What goes in it |
 | --- | --- |
-| `id` | A running number: 1, 2, 3... |
+| `id` | The file's group and a running number, such as `real-mtn-001` or `scam-orange-012`, so ids never clash between files |
 | `text` | The message exactly as received, after anonymising (see below) |
 | `label` | `scam`, `legit` or `unsure` |
 | `category` | One category from the lists below |
@@ -63,7 +80,7 @@ Collecting these matters as much as collecting scams. They teach the model what 
 4. **One message per row.** If a scam came as a conversation, use the first message that contains the scam attempt.
 5. **Duplicates:** if the text is identical, keep one. If it is the same template with different amounts or names, keep up to 3.
 6. **Never invent messages.** If you ever add made-up examples, set `source` to `synthetic` and never put them in the test set.
-7. **Protect the test set.** When you reach 300 messages, move a random 20% into `data/test.csv` and do not look at them while building the model.
+7. **Protect the test set.** When you reach 300 messages, move a random 20% of each file into the same path under `data/test/` (for example `data/test/scam/mtn.csv`) and do not look at them while building the model.
 
 ## Changes to this guide
 
@@ -72,3 +89,4 @@ If you change a rule, write the date and the change here, and recheck earlier me
 | Date | Change |
 | --- | --- |
 | 2026-12-13 | First version |
+| 2026-12-15 | Split `data/messages.csv` into `data/real/` and `data/scam/` files by operator and Pidgin, plus `data/unsure.csv`. Ids now carry the file's group. The test set mirrors the same files under `data/test/`. |

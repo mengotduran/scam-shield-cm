@@ -19,13 +19,29 @@ The scam rules and the receipt template check live in `src/scamshield/rules.py`.
 Check a message from the terminal:
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m scamshield "Vous avez gagné 2 000 000 FCFA, contactez le 677 12 34 56"
+PYTHONPATH=src .venv/bin/python -m scamshield "Vous avez gagné 2 000 000 FCFA, contactez le 600 00 00 01"
 ```
 
 Run the tests (the dataset checks are skipped when `data/` is missing):
 
 ```bash
 .venv/bin/python -m unittest discover -s tests
+```
+
+## Demo
+
+`demo/app.py` is a small web app (Gradio): paste a message, get a verdict and the
+red flags behind it, in English or French. Messages are not stored.
+
+```bash
+.venv/bin/pip install gradio==6.33.1   # once
+.venv/bin/python demo/app.py           # then open http://127.0.0.1:7860
+```
+
+Publish it to a Hugging Face Space (after a one-time `.venv/bin/hf auth login`):
+
+```bash
+demo/deploy.sh <username>/scamshield-cm
 ```
 
 ## Data collection site

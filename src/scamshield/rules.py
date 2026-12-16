@@ -105,17 +105,48 @@ def broken_receipt(text: str) -> bool:
 @dataclass(frozen=True)
 class Rule:
     name: str
-    reason: str  # shown to the user when the rule fires
+    reason: str  # shown to the user when the rule fires (English)
+    reason_fr: str  # the same, in French
     check: Callable[[str], bool]
 
 
 RULES: tuple[Rule, ...] = (
-    Rule("asks_to_send_back", "Asks you to send back money 'sent by mistake'.", asks_to_send_back),
-    Rule("asks_for_secret", "Asks you to give a code or PIN. Never share these with anyone.", asks_for_secret),
-    Rule("says_you_already_won", "Says you have already won a prize or bonus.", says_you_already_won),
-    Rule("call_a_phone_number", "Asks you to call or contact a personal phone number.", call_a_phone_number),
-    Rule("unofficial_link", "Contains a link that is not an official MTN or Orange website.", unofficial_link),
-    Rule("broken_receipt", "Looks like a 'money received' message but doesn't match the real MTN format.", broken_receipt),
+    Rule(
+        "asks_to_send_back",
+        "Asks you to send back money 'sent by mistake'.",
+        "Vous demande de renvoyer de l'argent « envoyé par erreur ».",
+        asks_to_send_back,
+    ),
+    Rule(
+        "asks_for_secret",
+        "Asks you to give a code or PIN. Never share these with anyone.",
+        "Vous demande de donner un code ou votre PIN. Ne les partagez jamais.",
+        asks_for_secret,
+    ),
+    Rule(
+        "says_you_already_won",
+        "Says you have already won a prize or bonus.",
+        "Affirme que vous avez déjà gagné un prix ou un bonus.",
+        says_you_already_won,
+    ),
+    Rule(
+        "call_a_phone_number",
+        "Asks you to call or contact a personal phone number.",
+        "Vous demande d'appeler ou de contacter un numéro personnel.",
+        call_a_phone_number,
+    ),
+    Rule(
+        "unofficial_link",
+        "Contains a link that is not an official MTN or Orange website.",
+        "Contient un lien qui n'est pas un site officiel MTN ou Orange.",
+        unofficial_link,
+    ),
+    Rule(
+        "broken_receipt",
+        "Looks like a 'money received' message but doesn't match the real MTN format.",
+        "Ressemble à un message « argent reçu » mais ne suit pas le vrai format MTN.",
+        broken_receipt,
+    ),
 )
 
 # Cameroon numbers: optional +237 / 237, then 9 digits starting with 2 or 6,

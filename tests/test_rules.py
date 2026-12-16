@@ -32,6 +32,7 @@ class AsksForSecret(unittest.TestCase):
     def test_flags_requests_to_share_a_code(self):
         self.assertTrue(rules.asks_for_secret("Please send me the code you just received"))
         self.assertTrue(rules.asks_for_secret("Donnez-moi votre code PIN pour débloquer"))
+        self.assertTrue(rules.asks_for_secret("Envoyez le code reçu par SMS à notre agent"))
 
     def test_ignores_real_prompts_to_enter_a_code(self):
         # Genuine MTN messages ask you to enter a code yourself.
@@ -119,6 +120,36 @@ class Check(unittest.TestCase):
         # Transaction IDs (11 digits) and amounts are not phone numbers.
         self.assertEqual(rules.anonymise_phones("Transaction Id: 20084929155. 2 000 000 FCFA"),
                          "Transaction Id: 20084929155. 2 000 000 FCFA")
+
+
+class Highlight(unittest.TestCase):
+    def test_marks_the_words_behind_each_red_flag(self):
+        text = "Vous avez gagné 150.000frs! Veuillez contacter le standard au 677 12 34 56"
+        marked = [(piece, name) for piece, name in rules.highlight(text) if name]
+        self.assertEqual(marked, [
+            ("Vous avez gagné", "says_you_already_won"),
+            ("contacter", "call_a_phone_number"),
+            ("standard", "call_a_phone_number"),
+            ("677 12 34 56", "call_a_phone_number"),
+        ])
+
+    def test_pieces_join_back_into_the_message(self):
+        for text in [
+            "I sent you 15000 by mistake, please send it back to 677123456",
+            "Verify here http://mtn-bonus.xyz/claim now",
+            BrokenReceipt.REAL,
+            "",
+        ]:
+            self.assertEqual("".join(piece for piece, _ in rules.highlight(text)), text)
+
+    def test_points_at_the_balance_inside_a_fake_receipt(self):
+        text = ("You have received 50000 XAF from JOHN DOE (600000002) on your mobile money account at "
+                "2026-12-10 Message from sender: Your new balance: 61,200 XAF.")
+        marked = [piece for piece, name in rules.highlight(text) if name == "broken_receipt"]
+        self.assertEqual(marked, ["Message from sender: Your new balance"])
+
+    def test_clean_message_has_nothing_marked(self):
+        self.assertEqual(rules.highlight(BrokenReceipt.REAL), [(BrokenReceipt.REAL, None)])
 
 
 if __name__ == "__main__":

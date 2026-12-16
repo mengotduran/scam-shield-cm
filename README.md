@@ -30,8 +30,14 @@ Run the tests (the dataset checks are skipped when `data/` is missing):
 
 ## Demo
 
-`demo/app.py` is a small web app (Gradio): paste a message, get a verdict and the
-red flags behind it, in English or French. Messages are not stored.
+`demo/app.py` is a small web app (Gradio), in English or French, with two tabs:
+
+- **Real or fake?**: a challenge mixing made-up real-format and scam messages
+  (`demo/challenge.py`). Visitors guess, then see what ScamShield said, with the
+  red flags highlighted. Both are scored.
+- **Check a message**: paste a message, get a verdict and the highlighted red flags.
+
+Messages are not stored.
 
 ```bash
 .venv/bin/pip install gradio==6.33.1   # once

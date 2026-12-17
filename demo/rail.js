@@ -6,9 +6,12 @@
 // written vertically, then flips letter by letter into place. A needle on the
 // ruler marks the open tab with a rolling-digit readout.
 //
-// Desktop only (fine pointer, hover, 1024px and wider) and off when the visitor
-// prefers reduced motion. Everything is built here, outside Gradio's own DOM,
-// and only reads the tab buttons Gradio renders.
+// The rail is for desktops (fine pointer, hover, 1024px and wider). Phones and
+// other screens get a compact version of the same idea: a needle with ticks
+// under the tab bar, and the new tab's name riding up the right edge of the
+// screen to flip letter by letter into the big title of its section header.
+// No motion at all when the visitor prefers reduced motion. Everything is
+// built here, outside Gradio's own DOM, and only reads what Gradio renders.
 (() => {
   const NAV = 48;            // nav height
   const RAIL = 60;           // rail width, also reserved on the right of the page
@@ -219,10 +222,119 @@
     }, 2200);
   }
 
+  // ---------------------------------------------------------------- phones
+  const motionOK = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let compactOpen = -1, compactNames = '';
+
+  function tabNeedle() {
+    const wrapper = document.querySelector('.tab-wrapper');
+    if (!wrapper) return null;
+    if (!wrapper.querySelector('.ss-tabneedle')) {
+      const ruler = document.createElement('div');
+      ruler.className = 'ss-tabruler';
+      const needle = document.createElement('div');
+      needle.className = 'ss-tabneedle';
+      wrapper.append(ruler, needle);
+    }
+    return wrapper.querySelector('.ss-tabneedle');
+  }
+
+  function placeTabNeedle(open) {
+    const needle = tabNeedle(), button = tabButtons()[open];
+    if (!needle || !button) return;
+    const w = needle.parentElement.getBoundingClientRect(), b = button.getBoundingClientRect();
+    needle.style.left = `${b.left - w.left}px`;
+    needle.style.width = `${b.width}px`;
+  }
+
+  // The section header's big title folds away once the header sticks under the nav.
+  function stuck() {
+    document.querySelectorAll('.block.ss-hud-host').forEach((host) => {
+      if (host.offsetParent === null) return;
+      host.classList.toggle('ss-stuck', host.getBoundingClientRect().top <= NAV + 0.5);
+    });
+  }
+
+  // The open tab's name rides up the right edge, written vertically, then flips
+  // letter by letter into the big title of its section header.
+  function flipIntoTitle() {
+    const title = [...document.querySelectorAll('.ss-hud-title')].find((t) => t.offsetParent !== null);
+    if (!title || !motionOK()) return;
+    const box = title.getBoundingClientRect();
+    if (box.height < 8 || box.bottom < NAV || box.top > innerHeight) return; // folded or off screen
+    const style = getComputedStyle(title);
+    const overlay = document.createElement('div');
+    overlay.className = 'ss-flip';
+    overlay.style.fontSize = style.fontSize;
+    overlay.style.left = `${box.left + parseFloat(style.paddingLeft)}px`;
+    overlay.style.top = `${box.top + parseFloat(style.paddingTop)}px`;
+    overlay.innerHTML = [...title.textContent]
+      .map((ch) => `<span>${ch === ' ' ? '&nbsp;' : ch.replace(/[<>&]/g, '')}</span>`).join('');
+    document.body.appendChild(overlay);
+    title.style.visibility = 'hidden';
+
+    const letters = [...overlay.children];
+    const rects = letters.map((l) => l.getBoundingClientRect());
+    const first = rects[0].left;
+    const ride = 0.6;                                         // rides at 60% size
+    const length = (rects[rects.length - 1].right - first) * ride;
+    const column = innerWidth - 14;
+    const top = Math.max(box.top, NAV + 12);                  // where it stops riding
+    const start = Math.max(top + 60, innerHeight - 24 - length);
+    const rideMs = 460, flipMs = 560, stagger = 38;
+    const total = rideMs + flipMs + stagger * (letters.length - 1);
+    const anims = letters.map((letter, i) => {
+      const r = rects[i];
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const along = (r.left - first + r.width / 2) * ride;
+      const dx = column - cx, dyTop = top + along - cy, dyStart = start + along - cy;
+      const vertical = (dy) => `translate(${dx}px, ${dy}px) rotate(90deg) scale(${ride})`;
+      const delay = rideMs + stagger * i;
+      return letter.animate([
+        { offset: 0, transform: vertical(dyStart), opacity: 0, easing: EASE },
+        { offset: 0.08, opacity: 1 },
+        { offset: rideMs / total, transform: vertical(dyTop) },
+        { offset: delay / total, transform: vertical(dyTop), easing: 'ease-in' },
+        { offset: (delay + flipMs * 0.5) / total,
+          transform: `translate(${dx * 0.5 - 22}px, ${dyTop * 0.5}px) rotate(45deg) scale(${(1 + ride) / 2})`,
+          easing: EASE },
+        { offset: (delay + flipMs) / total, transform: 'none' },
+        { offset: 1, transform: 'none', opacity: 1 },
+      ], { duration: total, fill: 'none' });
+    });
+    Promise.all(anims.map((a) => a.finished)).catch(() => {}).finally(() => {
+      overlay.remove();
+      title.style.visibility = '';
+    });
+  }
+
+  function syncCompact() {
+    const buttons = tabButtons();
+    if (!buttons.length) return;
+    const open = openIndex();
+    const labels = buttons.map((b) => b.textContent.trim()).join('|');
+    const relabelled = labels !== compactNames;
+    compactNames = labels;
+    if (open < 0) return;
+    if (open !== compactOpen) {
+      const switched = compactOpen !== -1 && !relabelled;
+      compactOpen = open;
+      // Let Gradio show the new tab before measuring it.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        placeTabNeedle(open);
+        stuck();
+        if (switched) flipIntoTitle();
+      }));
+    } else if (relabelled || !document.querySelector('.ss-tabneedle')) {
+      requestAnimationFrame(() => placeTabNeedle(open));
+    }
+  }
+
   // ---------------------------------------------------------------- wiring
   function sync() {
     if (!wanted()) {
       if (root) teardown();
+      syncCompact();
       return;
     }
     const buttons = tabButtons();
@@ -243,9 +355,13 @@
     });
     sync();
   };
-  addEventListener('scroll', quiet, { passive: true });
+  addEventListener('scroll', () => { quiet(); if (!root) stuck(); }, { passive: true });
   addEventListener('resize', () => {
-    if (!wanted()) return sync();
+    if (!wanted()) {
+      sync();
+      if (compactOpen >= 0) placeTabNeedle(compactOpen);
+      return;
+    }
     if (root) words.forEach((_, k) => place(k, current, false));
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

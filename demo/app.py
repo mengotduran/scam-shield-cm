@@ -58,6 +58,7 @@ TEXT = {
             "Never share a code you receive",
         ],
         "nav_cta": "Share a scam",
+        "nav_cta_short": "Share",
         "theme": "Switch theme",
         "hud_game": "{n} messages · You vs ScamShield",
         "hud_check": "{n} checks · Nothing stored",
@@ -183,6 +184,7 @@ TEXT = {
             "Ne partagez jamais un code reçu",
         ],
         "nav_cta": "Signaler une arnaque",
+        "nav_cta_short": "Signaler",
         "theme": "Changer de thème",
         "hud_game": "{n} messages · Vous contre ScamShield",
         "hud_check": "{n} vérifications · Rien n'est conservé",
@@ -675,6 +677,13 @@ def guess_labels(card, t: dict) -> tuple[str, str]:
 
 
 def render_game(state: dict, language: str):
+    """Everything the challenge tab shows, plus the same update for the second
+    Next button, which sits under the result on phones."""
+    view = render_game_view(state, language)
+    return (*view, view[6])
+
+
+def render_game_view(state: dict, language: str):
     """Everything the challenge tab shows, worked out from the state."""
     lang = lang_code(language)
     t = TEXT[lang]
@@ -783,6 +792,7 @@ def make_guess(says_fake: bool, state: dict, language: str):
             hidden,  # next button
             score,
             gr.update(value=frame, visible=True),
+            hidden,  # next button under the result
         )
     yield (state, *render_game(state, language))
 
@@ -826,7 +836,8 @@ def nav_actions_html(lang: str) -> str:
         f'<button type="button" class="ss-nav-cell ss-theme-btn" data-ss-theme aria-label="{html.escape(t["theme"])}" '
         f'title="{html.escape(t["theme"])}"><span class="ss-theme-icon"></span></button>'
         f'<a class="ss-nav-cell ss-cta hud-label" href="{COLLECTOR_URL}" target="_blank" rel="noopener">'
-        f'{html.escape(t["nav_cta"])}</a></div>'
+        f'<span class="ss-cta-long">{html.escape(t["nav_cta"])}</span>'
+        f'<span class="ss-cta-short">{html.escape(t["nav_cta_short"])}</span></a></div>'
     )
 
 
@@ -863,7 +874,10 @@ def hud_html(lang: str, tab: str) -> str:
         f'<p class="hud-label"><span class="ss-faint">{HUD_NUMBERS[tab]}</span><span class="ss-faint ss-slash">/</span>'
         f'{html.escape(t["tab_" + tab])}</p>'
         f'<p class="hud-label ss-faint ss-hud-tag">{html.escape(tagline)}</p>'
-        "</div></div>"
+        "</div>"
+        # The big name: on screens without the rail, tab switches land here (demo/rail.js).
+        f'<p class="ss-hud-title">{html.escape(t["tab_" + tab])}</p>'
+        "</div>"
     )
 
 
@@ -1009,11 +1023,16 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                 with gr.Row():
                     real_button = gr.Button(en["real"], size="lg", elem_classes="ss-real")
                     fake_button = gr.Button(en["fake"], size="lg", elem_classes="ss-fake")
-                next_button = gr.Button(en["next"], variant="primary", size="lg", visible=False)
+                next_button = gr.Button(
+                    en["next"], variant="primary", size="lg", visible=False, elem_classes="ss-wide-only"
+                )
                 score = gr.HTML()
             with gr.Column(elem_classes="ss-pane", min_width=420):
                 game_scanner = gr.HTML(idle_panel("en", en["idle_game"]), elem_id="game-scanner")
                 reveal = gr.HTML(visible=False, elem_id="game-reveal")
+                next_bottom = gr.Button(
+                    en["next"], variant="primary", size="lg", visible=False, elem_classes="ss-phone-only"
+                )
 
     with gr.Tab(en["tab_check"]) as check_tab:
         check_hud = gr.HTML(hud_html("en", "check"), elem_classes="ss-hud-host")
@@ -1041,14 +1060,15 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
         about = gr.Markdown(en["about"])
 
     game_view = [progress, card_text, real_button, fake_button, reveal, card_marked, next_button, score,
-                 game_scanner]
+                 game_scanner, next_bottom]
     demo.load(start, inputs=language, outputs=[state, *game_view])
     # The scan panel is the progress display, so Gradio's own loading overlay is hidden.
     for guess_button, guess in [(real_button, guess_real), (fake_button, guess_fake)]:
         guess_button.click(
             guess, inputs=[state, language], outputs=[state, *game_view], show_progress="hidden"
         ).then(None, js=scroll_to("game-scanner", "game-reveal"))
-    next_button.click(next_card, inputs=[state, language], outputs=[state, *game_view])
+    for next_ in (next_button, next_bottom):
+        next_.click(next_card, inputs=[state, language], outputs=[state, *game_view])
 
     example.change(use_example, inputs=example, outputs=message)
     button.click(
@@ -1147,6 +1167,8 @@ button { font-weight: 500 !important; }
 a.ss-cta { background: var(--ss-invert-bg); color: var(--ss-invert-fg) !important; font-weight: 700; letter-spacing: .12em;
   padding: 0 24px; }
 a.ss-cta:hover { opacity: .8; color: var(--ss-invert-fg) !important; }
+.ss-cta-short { display: none; }
+a.ss-cta span { color: inherit !important; }
 
 /* ---------- Hero and marquee. */
 .ss-top { padding: 72px var(--ss-pad) 56px; }
@@ -1198,6 +1220,28 @@ button[role="tab"].selected::before { color: inherit; opacity: .55; }
 .ss-tick::after { height: 1px; top: 5px; left: 0; right: 0; }
 .ss-tick-l { left: -6px; }
 .ss-tick-r { right: -6px; }
+
+/* The big tab name in the header (screens without the rail). It folds away once the
+   header sticks under the nav, so the sticky bar stays slim while reading. */
+.ss-hud-title { margin: 0 !important; padding: 0 var(--ss-pad) 14px; font-family: "Archivo", var(--font), sans-serif;
+  font-weight: 620; font-size: 1.75rem; letter-spacing: -0.03em; line-height: 1.05; color: var(--ss-fg) !important;
+  max-height: 3.5rem; overflow: hidden; transition: max-height .3s var(--ss-ease), opacity .25s, padding .3s var(--ss-ease); }
+.ss-hud-host.ss-stuck .ss-hud-title { max-height: 0; opacity: 0; padding-bottom: 0; }
+html.ss-rail-on .ss-hud-title { display: none; }
+/* Overlay letters for the phone flip (demo/rail.js). */
+.ss-flip { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; white-space: nowrap;
+  font-family: "Archivo", var(--font), sans-serif; font-weight: 620; letter-spacing: -0.03em; line-height: 1.05;
+  color: var(--ss-fg); }
+.ss-flip span { display: inline-block; white-space: pre; transform-origin: center; }
+/* Tab ruler: ticks under the tab bar and a needle that slides to the open tab. */
+.tab-wrapper { position: relative; }
+.ss-tabruler { position: absolute; left: 0; right: 0; bottom: -1px; height: 7px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--ss-line-strong) 0 1px, transparent 1px 8px);
+  -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent); }
+.ss-tabneedle { position: absolute; bottom: -1px; height: 2px; background: var(--ss-accent); pointer-events: none;
+  transition: left .5s var(--ss-ease), width .5s var(--ss-ease); }
+html.ss-rail-on .ss-tabruler, html.ss-rail-on .ss-tabneedle { display: none; }
+.ss-phone-only { display: none !important; }
 
 /* ---------- Intros above each card. */
 .ss-intro p { margin: 0 0 10px; color: var(--ss-muted); }
@@ -1363,7 +1407,31 @@ code.ss-key { font-family: var(--font-mono); font-size: .85em; font-weight: 600;
 /* ---------- Phones. */
 @media (max-width: 900px) {
   :root { --ss-pad: 16px; }
-  .ss-top { padding: 40px var(--ss-pad) 32px; }
+  /* The tool should start on the first screen: a shorter hero. */
+  .ss-top { padding: 24px var(--ss-pad) 20px; }
+  .ss-top .hud-label { margin-bottom: 10px; }
+  h1.ss-display { font-size: 2.15rem !important; margin-bottom: 10px !important; }
+  .ss-top-sub { font-size: .92rem; }
+  .ss-marquee { padding: 9px 0; }
+  .tabitem > .column { padding: 0 var(--ss-pad) 32px !important; gap: 16px !important; }
+  /* Cards use the full screen width. */
+  .ss-card { margin: 0 calc(-1 * var(--ss-pad)) !important; width: calc(100% + 2 * var(--ss-pad)) !important;
+    max-width: none !important; border-left: none !important; border-right: none !important; }
+  .ss-pane { --block-padding: 8px 10px; }
+  .ss-pane > .row { flex-wrap: nowrap !important; gap: 10px !important; }
+  .ss-pane > .row > button { min-width: 0 !important; flex: 1 1 0 !important; }
+  /* On phones the result is under the message: the Next button follows the result. */
+  .ss-phone-only { display: flex !important; }
+  .ss-phone-only.hidden, .ss-phone-only[style*="display: none"] { display: none !important; }
+  .ss-wide-only { display: none !important; }
+  .ss-scan { font-size: 11.5px; padding: 12px; }
+  .ss-head { letter-spacing: .02em; }
+  .ss-msg { padding: 10px; max-height: 180px; }
+  .ss-verdict { padding: 14px; }
+  .ss-verdict-head { font-size: 1.08rem; flex-wrap: wrap; }
+  .ss-row { flex-direction: column; gap: 2px; }
+  .ss-score div { padding: 10px 12px; }
+  #ss-footer { padding: 18px var(--ss-pad) 24px !important; }
   .ss-brand { padding: 0 var(--ss-pad); }
   .ss-nav-cell, #ss-lang label { padding: 0 12px !important; }
   a.ss-cta { padding: 0 12px; letter-spacing: .08em; }
@@ -1381,8 +1449,19 @@ code.ss-key { font-family: var(--font-mono); font-size: .85em; font-weight: 600;
     font-family: var(--font-mono) !important; font-size: .6875rem !important; text-transform: uppercase; }
 }
 @media (max-width: 480px) {
-  a.ss-cta { font-size: .6rem; }
-  .ss-brand .hud-label { letter-spacing: .08em; }
+  /* The nav must fit on one line in both languages: a short label for the button. */
+  .ss-cta-long { display: none; }
+  .ss-cta-short { display: inline; }
+  a.ss-cta { font-size: .6rem; letter-spacing: .06em; padding: 0 10px; white-space: nowrap; }
+  .ss-brand { padding: 0 12px; gap: 8px; }
+  .ss-brand .hud-label { letter-spacing: .06em; white-space: nowrap; }
+  .ss-nav-cell, #ss-lang label { padding: 0 10px !important; }
+}
+@media (max-width: 380px) {
+  /* Small phones (320 to 380px): tighter tabs, and the same for Gradio's hidden measuring copy. */
+  button[role="tab"], .tab-container.visually-hidden button { padding: 0 6px !important; letter-spacing: .03em !important;
+    font-size: .62rem !important; }
+  h1.ss-display { font-size: 1.9rem !important; }
 }
 /* Phones have no empty gutters: the dots would sit on the content, so no snow there. */
 @media (max-width: 900px) { .ss-snow { display: none; } }

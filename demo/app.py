@@ -53,21 +53,19 @@ TEXT = {
         "progress": "Message {n} of {total}",
         "you_said": "You said: {guess}. ScamShield is checking...",
         "idle_game": "Make your guess. ScamShield scans the message after you.",
-        "real": "✅ Real",
-        "fake": "🚩 Fake",
+        "real": "Real",
+        "fake": "Fake",
         "next": "Next message",
         "again": "Play again",
-        "it_was_real": "### It's REAL",
-        "it_was_fake": "### It's FAKE",
-        "you_right": "Right answer.",
-        "you_wrong": "Wrong answer.",
-        "model_said_fake": "ScamShield said **fake**",
-        "model_said_real": "ScamShield said **real** (no red flags)",
-        "model_right": "and it was right.",
-        "model_wrong": "and it was wrong.",
-        "red_flags": "**Red flags ScamShield found:**",
-        "score": "**Score:** You {you}/{done} · ScamShield {model}/{done}",
-        "final": "## Final score\nYou: **{you}/{total}** · ScamShield: **{model}/{total}**",
+        "it_was_real": "It's REAL",
+        "it_was_fake": "It's FAKE",
+        "you_right": "Right answer",
+        "you_wrong": "Wrong answer",
+        "model_said_fake": "Said fake",
+        "model_said_real": "Said real (no red flags)",
+        "you": "You",
+        "red_flags": "Red flags ScamShield found",
+        "final": "## Final score",
         "final_note": (
             "ScamShield v1 uses simple rules written from about 90 real messages. It catches the "
             "scam tricks it knows, and misses the ones it doesn't. Every new scam message people "
@@ -81,11 +79,10 @@ TEXT = {
         "button": "Check",
         "empty": "Paste a message first.",
         "idle_check": "Paste a message and press Check.",
-        "scam": "### ⚠️ Likely scam\nRed flags found:",
-        "clean": (
-            "### No red flags found\n"
-            "That doesn't prove it's safe: this first version only knows a few types of scam."
-        ),
+        "scam": "Likely scam",
+        "scam_sub": "Red flags found",
+        "clean": "No red flags found",
+        "clean_sub": "That doesn't prove it's safe: this first version only knows a few types of scam.",
         "highlight_label": "Where the red flags are",
         # Footer
         "tips": (
@@ -117,21 +114,19 @@ TEXT = {
         "progress": "Message {n} sur {total}",
         "you_said": "Votre réponse : {guess}. ScamShield vérifie...",
         "idle_game": "Faites votre choix. ScamShield analyse le message après vous.",
-        "real": "✅ Vrai",
-        "fake": "🚩 Faux",
+        "real": "Vrai",
+        "fake": "Faux",
         "next": "Message suivant",
         "again": "Rejouer",
-        "it_was_real": "### C'est un VRAI message",
-        "it_was_fake": "### C'est un FAUX message",
-        "you_right": "Bonne réponse.",
-        "you_wrong": "Mauvaise réponse.",
-        "model_said_fake": "ScamShield a dit **faux**",
-        "model_said_real": "ScamShield a dit **vrai** (aucun signe d'alerte)",
-        "model_right": "et il avait raison.",
-        "model_wrong": "et il s'est trompé.",
-        "red_flags": "**Signes d'alerte trouvés par ScamShield :**",
-        "score": "**Score :** Vous {you}/{done} · ScamShield {model}/{done}",
-        "final": "## Score final\nVous : **{you}/{total}** · ScamShield : **{model}/{total}**",
+        "it_was_real": "C'est un VRAI message",
+        "it_was_fake": "C'est un FAUX message",
+        "you_right": "Bonne réponse",
+        "you_wrong": "Mauvaise réponse",
+        "model_said_fake": "A dit faux",
+        "model_said_real": "A dit vrai (aucun signe d'alerte)",
+        "you": "Vous",
+        "red_flags": "Signes d'alerte trouvés par ScamShield",
+        "final": "## Score final",
         "final_note": (
             "ScamShield v1 utilise des règles simples écrites à partir d'environ 90 vrais messages. Il "
             "repère les arnaques qu'il connaît et manque les autres. Chaque nouveau message d'arnaque "
@@ -147,9 +142,10 @@ TEXT = {
         "button": "Vérifier",
         "empty": "Collez d'abord un message.",
         "idle_check": "Collez un message et appuyez sur Vérifier.",
-        "scam": "### ⚠️ Arnaque probable\nSignes d'alerte trouvés :",
-        "clean": (
-            "### Aucun signe d'alerte trouvé\n"
+        "scam": "Arnaque probable",
+        "scam_sub": "Signes d'alerte trouvés",
+        "clean": "Aucun signe d'alerte trouvé",
+        "clean_sub": (
             "Cela ne prouve pas que le message est sûr : cette première version ne connaît que "
             "quelques types d'arnaque."
         ),
@@ -214,7 +210,36 @@ def marked_html(text: str, lang: str, title: str = "") -> str:
 
 
 def reasons_list(verdict, lang: str) -> str:
-    return "\n".join(f"- {rule.reason_fr if lang == 'fr' else rule.reason}" for rule in verdict.reasons)
+    items = "".join(f"<li>{html.escape(rule.reason_fr if lang == 'fr' else rule.reason)}</li>"
+                    for rule in verdict.reasons)
+    return f'<ul class="ss-reasons">{items}</ul>'
+
+
+def verdict_html(is_scam: bool, title: str, body: str) -> str:
+    """A verdict panel: red for a scam, green for clean. `body` is HTML."""
+    kind = "ss-bad" if is_scam else "ss-good"
+    status = "ALERT" if is_scam else "CLEAR"
+    return (
+        f'<div class="ss-verdict {kind}"><div class="ss-verdict-head">'
+        f'<span class="ss-status">{status}</span>{html.escape(title)}</div>{body}</div>'
+    )
+
+
+def note_html(text: str) -> str:
+    return f'<p class="ss-note">{html.escape(text)}</p>'
+
+
+def score_html(t: dict, you: int, model: int, done: int, big: bool = False) -> str:
+    """You vs ScamShield, as two counters."""
+    if not done:
+        return ""
+    size = " ss-score-big" if big else ""
+    return (
+        f'<div class="ss-score{size}">'
+        f'<div><span>{html.escape(t["you"])}</span><b>{you}/{done}</b></div>'
+        f'<div><span>ScamShield</span><b>{model}/{done}</b></div>'
+        "</div>"
+    )
 
 
 # --- Check a message ---------------------------------------------------------
@@ -311,12 +336,12 @@ def run_check(message: str, language: str):
     lang = lang_code(language)
     t = TEXT[lang]
     if not message or not message.strip():
-        return t["empty"], gr.update(value=None, visible=False)
+        return note_html(t["empty"]), gr.update(value=None, visible=False)
     message = message[:MAX_CHARS]
     verdict = check(message)
     if not verdict.is_scam:
-        return t["clean"], gr.update(value=None, visible=False)
-    result = f"{t['scam']}\n\n{reasons_list(verdict, lang)}"
+        return verdict_html(False, t["clean"], note_html(t["clean_sub"])), gr.update(value=None, visible=False)
+    result = verdict_html(True, t["scam"], note_html(t["scam_sub"]) + reasons_list(verdict, lang))
     return result, gr.update(value=marked_html(message, lang, t["highlight_label"]), visible=True)
 
 
@@ -357,16 +382,15 @@ def render_game(state: dict, language: str):
     total = len(state["order"])
 
     if state["pos"] >= total:  # game over
-        final = t["final"].format(you=state["you"], model=state["model"], total=total)
         return (
-            f"{final}\n\n{t['final_note']}",
+            f"{t['final']}\n\n{t['final_note']}",
             gr.update(visible=False),  # message
             gr.update(visible=False),  # real button
             gr.update(visible=False),  # fake button
             gr.update(value="", visible=False),  # reveal
             gr.update(value=None, visible=False),  # highlighted message
             gr.update(value=t["again"], visible=True),  # next / again button
-            "",  # score
+            score_html(t, state["you"], state["model"], total, big=True),
             gr.update(value="", visible=False),  # scan panel
         )
 
@@ -374,7 +398,7 @@ def render_game(state: dict, language: str):
     progress = t["progress"].format(n=state["pos"] + 1, total=total)
     answered = state["guess"] is not None
     done = state["pos"] + (1 if answered else 0)
-    score = t["score"].format(you=state["you"], model=state["model"], done=done) if done else ""
+    score = score_html(t, state["you"], state["model"], done)
 
     if not answered:
         return (
@@ -390,22 +414,26 @@ def render_game(state: dict, language: str):
         )
 
     verdict = check(card.text)
-    lines = [
-        t["it_was_fake"] if card.is_scam else t["it_was_real"],
-        t["you_right"] if state["guess"] == card.is_scam else t["you_wrong"],
-        (t["model_said_fake"] if verdict.is_scam else t["model_said_real"])
-        + " "
-        + (t["model_right"] if verdict.is_scam == card.is_scam else t["model_wrong"]),
-    ]
+
+    def row(who: str, text: str, right: bool) -> str:
+        mark, kind = ("✓", "ss-yes") if right else ("✗", "ss-no")
+        return (f'<div class="ss-row"><span>{html.escape(who)}</span>'
+                f'<b class="{kind}">{mark} {html.escape(text)}</b></div>')
+
+    you_right = state["guess"] == card.is_scam
+    body = '<div class="ss-rows">' + row(t["you"], t["you_right"] if you_right else t["you_wrong"], you_right)
+    body += row("ScamShield", t["model_said_fake"] if verdict.is_scam else t["model_said_real"],
+                verdict.is_scam == card.is_scam) + "</div>"
     if verdict.is_scam:
-        lines.append(f"{t['red_flags']}\n{reasons_list(verdict, lang)}")
-    lines.append(f"> {card.explain_fr if lang == 'fr' else card.explain_en}")
+        body += note_html(t["red_flags"]) + reasons_list(verdict, lang)
+    body += f'<p class="ss-explain">{html.escape(card.explain_fr if lang == "fr" else card.explain_en)}</p>'
+    reveal_html = verdict_html(card.is_scam, t["it_was_fake"] if card.is_scam else t["it_was_real"], body)
     return (
         f"### {progress}",
         gr.update(visible=False),  # swap the plain message for the highlighted one
         gr.update(visible=False),
         gr.update(visible=False),
-        gr.update(value="\n\n".join(lines), visible=True),
+        gr.update(value=reveal_html, visible=True),
         gr.update(value=marked_html(card.text, lang), visible=True),
         gr.update(value=t["next"], visible=True),
         score,
@@ -424,7 +452,7 @@ def make_guess(says_fake: bool, state: dict, language: str):
     progress = t["progress"].format(n=state["pos"] + 1, total=len(state["order"]))
     said = t["you_said"].format(guess=t["fake"] if says_fake else t["real"])
     # The score so far, without this card, so the scan doesn't give the answer away.
-    score = t["score"].format(you=state["you"], model=state["model"], done=state["pos"]) if state["pos"] else ""
+    score = score_html(t, state["you"], state["model"], state["pos"])
 
     state = {**state, "guess": says_fake}
     state["you"] += says_fake == card.is_scam
@@ -555,15 +583,24 @@ def scroll_to(phone_target: str, wide_target: str) -> str:
     return f"() => ({SCROLL_JS})('{phone_target}', '{wide_target}')"
 
 
+# A small status line above the title.
+EYEBROW = (
+    '<div class="ss-eyebrow"><span class="ss-dot"></span>'
+    f"RULES ENGINE V1 · {len(RULES)} CHECKS · MTN MOMO + ORANGE MONEY · EN / FR</div>"
+)
+
 en = TEXT["en"]
 with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) as demo:
     state = gr.State(new_game)
 
     with gr.Row(elem_id="ss-header", equal_height=False):
         with gr.Column(scale=4, min_width=300):
+            gr.HTML(EYEBROW)
             intro = gr.Markdown(en["intro"])
-        with gr.Column(scale=1, min_width=220):
-            language = gr.Radio(list(LANGUAGES), value="English", label="Language / Langue")
+        with gr.Column(scale=1, min_width=200, elem_id="ss-lang-col"):
+            language = gr.Radio(
+                list(LANGUAGES), value="English", show_label=False, container=False, elem_id="ss-lang"
+            )
 
     with gr.Tab(en["tab_game"]) as game_tab:
         game_intro = gr.Markdown(en["game_intro"], elem_classes="ss-lead")
@@ -573,13 +610,13 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                 card_text = gr.Textbox(show_label=False, lines=6, interactive=False)
                 card_marked = gr.HTML(visible=False)
                 with gr.Row():
-                    real_button = gr.Button(en["real"], size="lg")
-                    fake_button = gr.Button(en["fake"], size="lg")
+                    real_button = gr.Button(en["real"], size="lg", elem_classes="ss-real")
+                    fake_button = gr.Button(en["fake"], size="lg", elem_classes="ss-fake")
                 next_button = gr.Button(en["next"], variant="primary", size="lg", visible=False)
-                score = gr.Markdown()
+                score = gr.HTML()
             with gr.Column(elem_classes="ss-pane", min_width=420):
                 game_scanner = gr.HTML(idle_panel("en", en["idle_game"]), elem_id="game-scanner")
-                reveal = gr.Markdown(visible=False, elem_id="game-reveal")
+                reveal = gr.HTML(visible=False, elem_id="game-reveal")
 
     with gr.Tab(en["tab_check"]) as check_tab:
         check_intro = gr.Markdown(en["check_intro"], elem_classes="ss-lead")
@@ -592,7 +629,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                 gr.Examples(examples=EXAMPLES, inputs=message, cache_examples=False)
             with gr.Column(elem_classes="ss-pane", min_width=420):
                 scanner = gr.HTML(idle_panel("en", en["idle_check"]), elem_id="check-scanner")
-                result = gr.Markdown(elem_id="check-result")
+                result = gr.HTML(elem_id="check-result")
                 marked = gr.HTML(visible=False)
 
     with gr.Row(elem_id="ss-footer", equal_height=False):
@@ -623,78 +660,157 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
 
 
 CSS = """
+/* Colours. One accent (green) for "working / safe", red for danger, the rest
+   black and white. Gradio adds .dark to <body> in dark mode. */
+:root { --ss-fg: #0a0a0a; --ss-bg: #ffffff; --ss-muted: #525252; --ss-line: #e5e5e5; --ss-hover: #f5f5f5;
+  --ss-accent: #059669; --ss-accent-soft: rgba(5, 150, 105, 0.08);
+  --ss-danger: #dc2626; --ss-danger-soft: rgba(220, 38, 38, 0.07); }
+.dark { --ss-fg: #fafafa; --ss-bg: #000000; --ss-muted: #a3a3a3; --ss-line: #262626; --ss-hover: #141414;
+  --ss-accent: #34d399; --ss-accent-soft: rgba(52, 211, 153, 0.08);
+  --ss-danger: #f87171; --ss-danger-soft: rgba(248, 113, 113, 0.08); }
+
 /* Page width: use the screen, up to a comfortable reading width. */
 .gradio-container { padding: 0 !important; }
 .gradio-container .main.app { max-width: 1280px !important; margin: 0 auto !important; padding: 32px 40px !important; }
 footer { display: none !important; }
+a { color: var(--ss-accent) !important; }
 
-#ss-header { align-items: flex-end; border-bottom: 1px solid var(--body-text-color); padding-bottom: 20px;
-  margin-bottom: 8px; }
-#ss-header h1 { font-size: 2.2rem; letter-spacing: -0.03em; line-height: 1.15; margin: 0 0 6px; }
-#ss-header p { color: var(--body-text-color-subdued); margin: 0; }
-.ss-lead { color: var(--body-text-color-subdued); }
+/* Header */
+#ss-header { align-items: flex-end; border-bottom: 1px solid var(--ss-fg); padding-bottom: 20px; margin-bottom: 12px; }
+#ss-header h1 { font-size: 2.4rem; letter-spacing: -0.035em; line-height: 1.1; margin: 0 0 6px; }
+#ss-header p { color: var(--ss-muted); margin: 0; }
+.ss-eyebrow { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; color: var(--ss-muted);
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ss-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ss-accent); flex-shrink: 0;
+  box-shadow: 0 0 0 0 var(--ss-accent); animation: ss-pulse 2s infinite; }
+@keyframes ss-pulse { 0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); } 70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); } }
+.ss-lead, .ss-lead p { color: var(--ss-muted); }
 
-/* Tabs: plain text, the selected one underlined in black. */
-button[role="tab"] { font-weight: 500; font-size: 0.95rem; }
-button[role="tab"][aria-selected="true"] { font-weight: 600; color: var(--body-text-color) !important; }
+/* Language switch: a two-button segmented control. */
+#ss-lang-col { align-items: flex-end; }
+#ss-lang { background: transparent !important; border: none !important; padding: 0 !important;
+  width: auto !important; margin-left: auto !important; }
+#ss-lang .wrap { display: inline-flex !important; gap: 0 !important; border: 1px solid var(--ss-fg); flex-wrap: nowrap; }
+#ss-lang label { margin: 0 !important; padding: 7px 16px !important; border: none !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important; cursor: pointer; color: var(--ss-muted) !important;
+  font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.04em; transition: background 0.15s, color 0.15s; }
+#ss-lang label + label { border-left: 1px solid var(--ss-fg) !important; }
+#ss-lang label:hover { color: var(--ss-fg) !important; background: var(--ss-hover) !important; }
+#ss-lang label.selected { background: var(--ss-fg) !important; color: var(--ss-bg) !important; }
+#ss-lang label span { color: inherit !important; margin: 0 !important; }
+#ss-lang input { position: absolute; opacity: 0; width: 0; height: 0; }
+
+/* Tabs: a segmented control too, numbered 01 / 02, the open one filled. */
+.tab-wrapper { border-bottom: none !important; margin-bottom: 6px; }
+div[role="tablist"] { counter-reset: ss-tab; gap: 0 !important; border-bottom: none !important; }
+button[role="tab"] { counter-increment: ss-tab; border: 1px solid var(--ss-fg) !important; border-radius: 0 !important;
+  margin: 0 !important; padding: 10px 20px !important; font-weight: 500 !important; font-size: 0.95rem !important;
+  color: var(--ss-muted) !important; background: transparent !important; transition: background 0.15s, color 0.15s; }
+button[role="tab"] + button[role="tab"] { border-left: none !important; }
+button[role="tab"]::before { content: "0" counter(ss-tab); font-family: var(--font-mono); font-size: 0.72rem;
+  margin-right: 10px; color: var(--ss-accent); }
+button[role="tab"]::after { display: none !important; }
+button[role="tab"]:hover { color: var(--ss-fg) !important; background: var(--ss-hover) !important; }
+button[role="tab"].selected { background: var(--ss-fg) !important; color: var(--ss-bg) !important; font-weight: 600 !important; }
+button[role="tab"].selected::before { color: inherit; opacity: 0.55; }
 
 /* The two-pane card. */
-.ss-card { border: 1px solid var(--body-text-color); gap: 0 !important; flex-wrap: wrap; }
+.ss-card { border: 1px solid var(--ss-fg); gap: 0 !important; flex-wrap: wrap; }
 .ss-pane { padding: 24px !important; gap: 14px !important; }
-.ss-card > .ss-pane + .ss-pane { border-left: 1px solid var(--body-text-color); }
+.ss-card > .ss-pane + .ss-pane { border-left: 1px solid var(--ss-fg); background: var(--ss-hover); }
+.ss-pane .html-container { padding: 0 !important; }
+button { font-weight: 500 !important; }
+button.secondary { border: 1px solid var(--ss-fg) !important; }
+/* The panes stretch to the same height; the buttons shouldn't stretch with them. */
+.ss-pane > button, .ss-pane > .row { flex: 0 0 auto !important; }
+/* Real and fake: a coloured square, and the colour on hover. */
+.ss-real::before, .ss-fake::before { content: ""; width: 8px; height: 8px; margin-right: 10px; display: inline-block; }
+.ss-real::before { background: var(--ss-accent); }
+.ss-fake::before { background: var(--ss-danger); }
+.ss-real:hover { border-color: var(--ss-accent) !important; background: var(--ss-accent-soft) !important; }
+.ss-fake:hover { border-color: var(--ss-danger) !important; background: var(--ss-danger-soft) !important; }
+
+#ss-footer { border-top: 1px solid var(--ss-line); margin-top: 24px; padding-top: 16px; font-size: 0.88rem; color: var(--ss-muted); }
+
 @media (max-width: 900px) {
   .gradio-container .main.app { padding: 20px 16px !important; }
-  .ss-card > .ss-pane + .ss-pane { border-left: none; border-top: 1px solid var(--body-text-color); }
+  .ss-card > .ss-pane + .ss-pane { border-left: none; border-top: 1px solid var(--ss-fg); }
   .ss-pane { padding: 16px !important; }
-  #ss-header h1 { font-size: 1.8rem; }
+  #ss-header h1 { font-size: 1.9rem; }
+  #ss-lang-col { align-items: flex-start; }
+  #ss-lang { margin-left: 0 !important; }
+  button[role="tab"] { padding: 9px 12px !important; font-size: 0.88rem !important; }
 }
-button { font-weight: 500 !important; }
-button.secondary { border: 1px solid var(--body-text-color) !important; }
 
-#ss-footer { border-top: 1px solid var(--border-color-primary); margin-top: 24px; padding-top: 16px;
-  font-size: 0.88rem; color: var(--body-text-color-subdued); }
+/* Verdict panels (check result and challenge reveal). */
+.ss-verdict { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-v); background: var(--ss-v-soft);
+  padding: 16px 18px; }
+.ss-bad { --ss-v: var(--ss-danger); --ss-v-soft: var(--ss-danger-soft); }
+.ss-good { --ss-v: var(--ss-accent); --ss-v-soft: var(--ss-accent-soft); }
+.ss-verdict-head { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 700;
+  letter-spacing: -0.01em; color: var(--ss-fg); margin-bottom: 8px; }
+.ss-status { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em;
+  padding: 2px 7px; color: var(--ss-bg); background: var(--ss-v); }
+.ss-note { color: var(--ss-muted); margin: 6px 0; font-size: 0.9rem; }
+.ss-reasons { margin: 4px 0 8px; padding-left: 18px; }
+.ss-reasons li { margin: 3px 0; }
+.ss-rows { border-top: 1px solid var(--ss-line); border-bottom: 1px solid var(--ss-line); margin: 10px 0; }
+.ss-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 0.92rem; }
+.ss-row + .ss-row { border-top: 1px solid var(--ss-line); }
+.ss-row span { color: var(--ss-muted); font-family: var(--font-mono); font-size: 0.8rem; letter-spacing: 0.03em; }
+.ss-row .ss-yes { color: var(--ss-accent); }
+.ss-row .ss-no { color: var(--ss-danger); }
+.ss-explain { margin: 10px 0 0; padding-left: 12px; border-left: 2px solid var(--ss-line); color: var(--ss-fg); }
 
-/* Gradio pads HTML blocks; the scan panel and the marked message use the full pane width. */
-.ss-pane .html-container { padding: 0 !important; }
+/* Score counters. */
+.ss-score { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ss-fg); }
+.ss-score div { padding: 10px 14px; display: flex; justify-content: space-between; align-items: baseline; }
+.ss-score div + div { border-left: 1px solid var(--ss-fg); }
+.ss-score span { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ss-muted); }
+.ss-score b { font-family: var(--font-mono); font-size: 1.1rem; }
+.ss-score-big div { flex-direction: column; gap: 4px; padding: 16px; }
+.ss-score-big b { font-size: 2.2rem; line-height: 1; }
 
-/* The scan panel: a black terminal with a white line sweeping over the message. */
+/* The scan panel: a black terminal with a green line sweeping over the message. */
 .ss-scan { background: #000; color: #fff; border: 1px solid #000; padding: 16px;
   font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
-.dark .ss-scan { border-color: #404040; }
+.dark .ss-scan { border-color: #2a2a2a; background: #050505; }
 /* Gradio styles text inside HTML blocks, so the colours are forced here. */
-.ss-scan .ss-head, .ss-scan .ss-head span, .ss-scan .ss-log, .ss-scan .ss-log div { color: #fff !important; }
-.ss-scan .ss-head span:last-child { color: #a3a3a3 !important; }
+.ss-scan .ss-head, .ss-scan .ss-head span, .ss-scan .ss-log, .ss-scan .ss-log div { color: #e5e5e5 !important; }
+.ss-scan .ss-head span:first-child { color: #34d399 !important; }
+.ss-scan .ss-head span:last-child { color: #737373 !important; }
 .ss-scan .ss-msg { color: #d4d4d4 !important; }
 .ss-head { display: flex; justify-content: space-between; gap: 12px; font-weight: 600;
   letter-spacing: 0.04em; margin-bottom: 10px; }
-.ss-bar { height: 4px; background: #262626; overflow: hidden; margin-bottom: 14px; }
-.ss-bar div { height: 100%; background: #fff; transition: width 0.4s ease; }
+.ss-bar { height: 3px; background: #1f1f1f; overflow: hidden; margin-bottom: 14px; }
+.ss-bar div { height: 100%; background: #34d399; box-shadow: 0 0 10px rgba(52, 211, 153, 0.7); transition: width 0.4s ease; }
 .ss-msg { position: relative; overflow: hidden; white-space: pre-wrap; word-break: break-word;
-  background: #0a0a0a; border: 1px dashed #404040; padding: 12px; margin-bottom: 14px; max-height: 240px; }
-.ss-laser { position: absolute; left: 0; right: 0; height: 2px; top: 0; background: #fff;
-  box-shadow: 0 0 14px 4px rgba(255, 255, 255, 0.55); animation: ss-sweep 1.2s ease-in-out infinite alternate; }
+  background: #0a0a0a; border: 1px dashed #333; padding: 12px; margin-bottom: 14px; max-height: 240px; }
+.ss-laser { position: absolute; left: 0; right: 0; height: 2px; top: 0; background: #34d399;
+  box-shadow: 0 0 14px 4px rgba(52, 211, 153, 0.5); animation: ss-sweep 1.2s ease-in-out infinite alternate; }
 .ss-done .ss-laser { display: none; }
 .ss-log div { margin: 2px 0; }
-.ss-idle .ss-log div { color: #a3a3a3 !important; }
-.ss-scan .ss-ok { color: #a3a3a3 !important; font-weight: 600; }
-.ss-scan .ss-bad { color: #ff4d4f !important; font-weight: 600; }
-.ss-cursor { animation: ss-blink 0.7s steps(1) infinite; }
+.ss-idle .ss-log div { color: #737373 !important; }
+.ss-scan .ss-ok { color: #34d399 !important; font-weight: 600; }
+.ss-scan .ss-bad { color: #f87171 !important; font-weight: 600; }
+.ss-cursor { animation: ss-blink 0.7s steps(1) infinite; color: #34d399; }
 @keyframes ss-sweep { from { top: 0; } to { top: calc(100% - 2px); } }
 @keyframes ss-blink { 50% { opacity: 0; } }
 
 /* Red flags highlighted in the message (both tabs). */
-.ss-marked { border: 1px solid var(--border-color-primary); padding: 14px; }
-.ss-marked-title { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--body-text-color-subdued); margin-bottom: 8px; }
-.ss-marked-text { white-space: pre-wrap; word-break: break-word; line-height: 1.9;
-  color: var(--body-text-color); }
-.ss-marked mark { background: rgba(255, 77, 79, 0.16); color: inherit; border-bottom: 2px solid #e5484d;
+.ss-marked { border: 1px solid var(--ss-line); padding: 14px; background: var(--ss-bg); }
+.ss-marked-title { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ss-muted); margin-bottom: 8px; }
+.ss-marked-text { white-space: pre-wrap; word-break: break-word; line-height: 1.9; color: var(--ss-fg); }
+.ss-marked mark { background: var(--ss-danger-soft); color: inherit; border-bottom: 2px solid var(--ss-danger);
   padding: 1px 2px; }
-.ss-marked .ss-tag { display: inline-block; margin-left: 4px; padding: 0 6px; background: #e5484d;
-  color: #fff !important; font-family: var(--font-mono); font-size: 0.7rem; line-height: 1.6;
+.ss-marked .ss-tag { display: inline-block; margin-left: 4px; padding: 0 6px; background: var(--ss-danger);
+  color: var(--ss-bg) !important; font-family: var(--font-mono); font-size: 0.68rem; line-height: 1.6;
   vertical-align: middle; }
 
-@media (prefers-reduced-motion: reduce) { .ss-laser, .ss-cursor { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ss-laser, .ss-cursor, .ss-dot { animation: none; } }
 """
 
 

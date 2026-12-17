@@ -222,11 +222,11 @@ TEXT = {
 LANGUAGES = {"English": "en", "Français": "fr"}
 
 # How to reject a PIN pop-up you didn't start, per operator: (English, French).
-# NOT YET CHECKED ON A REAL PHONE. Verify every step on MTN and Orange before
-# publishing: a wrong code in a safety tool is worse than none.
+# Checked by the project owner on 2026-12-17: MTN rejects with 0; the Orange
+# steps (#150*50#, Refuser) are valid. Re-check if MTN or Orange change their menus.
 REJECT_STEPS = [
-    ("MTN: choose the reject option shown on the pop-up (often 0 or 2), never your PIN.",
-     "MTN : choisissez l'option de refus affichée sur la fenêtre (souvent 0 ou 2), jamais votre PIN."),
+    ("MTN: reply 0 on the pop-up to reject it, never your PIN.",
+     "MTN : répondez 0 sur la fenêtre pour la refuser, jamais votre PIN."),
     ("Orange: tap Cancel, then dial #150*50# and choose Refuser, so the request is removed for good.",
      "Orange : appuyez sur Annuler, puis composez #150*50# et choisissez Refuser, pour supprimer la "
      "demande définitivement."),

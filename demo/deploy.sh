@@ -15,7 +15,7 @@ HF="$ROOT/.venv/bin/hf"
 BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
 
-cp "$ROOT/demo/app.py" "$ROOT/demo/challenge.py" "$ROOT/demo/README.md" "$BUILD/"
+cp "$ROOT/demo/app.py" "$ROOT/demo/challenge.py" "$ROOT/demo/rail.js" "$ROOT/demo/README.md" "$BUILD/"
 mkdir "$BUILD/scamshield"
 # Only what the app imports: the rules (and highlighting). data.py (pandas, dataset loading) stays behind.
 cp "$ROOT/src/scamshield/__init__.py" "$ROOT/src/scamshield/rules.py" "$BUILD/scamshield/"

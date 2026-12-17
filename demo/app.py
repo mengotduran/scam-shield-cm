@@ -1387,6 +1387,43 @@ code.ss-key { font-family: var(--font-mono); font-size: .85em; font-weight: 600;
 /* Phones have no empty gutters: the dots would sit on the content, so no snow there. */
 @media (max-width: 900px) { .ss-snow { display: none; } }
 
+/* ---------- Tab rail (demo/rail.js): ruler on the right edge, tab names beside it.
+   Desktop only; the script adds .ss-rail-on to <html> when it is shown. */
+html.ss-rail-on .gradio-container { padding-right: 60px !important; }
+#ss-rail-root { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+.ss-rail { position: absolute; right: 0; top: calc(var(--ss-nav-h) + 12px); bottom: 12px; width: 60px;
+  pointer-events: auto; cursor: pointer; }
+.ss-rail-frost { position: absolute; inset: -12px 0; backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to left, #000 40%, transparent); mask-image: linear-gradient(to left, #000 40%, transparent); }
+.ss-rt { position: absolute; right: 0; width: 10px; height: 1px; background: var(--ss-fg); opacity: .4;
+  transform-origin: right; transition: transform .3s var(--ss-ease);
+  animation: ss-rt-in 1s var(--ss-ease) both; animation-delay: calc(.7s + var(--i) * .01s); }
+.ss-rt-major { width: 20px; opacity: .8; }
+.ss-rt.ss-stretch { transform: scaleX(1.6); }
+@keyframes ss-rt-in { from { transform: scaleX(0); opacity: 0; } }
+.ss-rt-label { position: absolute; right: 24px; transform: translateY(-50%); font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: .1em; color: var(--ss-fg); opacity: .5; }
+.ss-rt-label { transition: opacity .3s; }
+.ss-rt-label.ss-rt-label-hidden { opacity: 0; }
+.ss-needle { position: absolute; left: 0; right: 0; height: 0; }
+.ss-needle.ss-move { transition: top .6s var(--ss-ease); }
+.ss-needle-line { position: absolute; right: 0; width: 34px; height: 2px; transform: translateY(-1px); background: var(--ss-accent); }
+.ss-readout { position: absolute; right: 38px; top: 6px; display: inline-flex; font-family: var(--font-mono);
+  font-size: 11px; font-weight: 600; color: var(--ss-accent); }
+.ss-digits { height: 1em; line-height: 1; display: inline-flex; flex-direction: column; overflow: visible;
+  transition: transform .28s cubic-bezier(.2, .9, .2, 1); }
+.ss-readout { height: 1em; overflow: hidden; line-height: 1; }
+.ss-digits > span { height: 1em; display: block; }
+.ss-rw-layer { position: absolute; inset: 0; transition: opacity .4s var(--ss-ease); }
+#ss-rail-root.ss-rail-quiet .ss-rw-layer { opacity: .1; }
+.ss-rw { position: absolute; top: 0; right: 76px; transform-origin: right top; background: none; border: 0; padding: 0;
+  font-family: "Archivo", var(--font), sans-serif; font-weight: 620; font-size: 34px; letter-spacing: -0.02em;
+  line-height: 1; white-space: nowrap; color: var(--ss-fg); cursor: pointer; pointer-events: auto; }
+.ss-rw.ss-move { transition: transform .5s var(--ss-ease), opacity .5s var(--ss-ease); }
+.ss-rw-open { cursor: default; }
+.ss-rl { display: inline-block; white-space: pre; transform-origin: center; }
+#ss-rail-root.ss-rail-quiet .ss-rw { pointer-events: none; }
+
 /* ---------- Reduced motion: no snow, no marquee, no reveals, no laser. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { scroll-behavior: auto !important; transition-duration: .01ms !important;
@@ -1467,6 +1504,7 @@ HEAD = (
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500..700&display=swap">'
     f"<style>{CSS}</style><script>{SCRIPT}</script>"
+    f"<script>{(HERE / 'rail.js').read_text()}</script>"
 )
 
 

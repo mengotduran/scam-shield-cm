@@ -107,6 +107,7 @@ TEXT = {
             "[[good:clear]]."
         ),
         "label": "Message",
+        "examples": "Or try an example",
         "placeholder": "Paste the message here",
         "button": "Check",
         "empty": "Paste a message first.",
@@ -232,6 +233,7 @@ TEXT = {
             "ou s'il semble [[good:sans danger]]."
         ),
         "label": "Message",
+        "examples": "Ou essayez un exemple",
         "placeholder": "Collez le message ici",
         "button": "Vérifier",
         "empty": "Collez d'abord un message.",
@@ -326,7 +328,16 @@ RULE_TAGS = {
     "takes_money": ("takes money", "retire de l'argent"),
 }
 
-# Made-up examples for the check tab (fake names and numbers), one of each kind.
+# Made-up examples for the check tab (fake names and numbers), one of each kind,
+# offered in a dropdown. EXAMPLE_NAMES gives each one a short name: (English, French).
+EXAMPLE_NAMES = [
+    ("Fake prize", "Faux gain"),
+    ("Fake 'money received' SMS", "Faux SMS « argent reçu »"),
+    ("'Sent by mistake' (Pidgin)", "« Envoyé par erreur » (pidgin)"),
+    ("PIN pop-up (withdrawal)", "Demande de PIN (retrait)"),
+    ("Receipt in an unknown format", "Reçu au format inconnu"),
+    ("Real MTN transfer", "Vrai transfert MTN"),
+]
 EXAMPLES = [
     ["Vous avez gagné 2 000 000 FCFA au tirage MoMo ! Contactez le service promotion au 600 00 00 01 "
      "pour retirer votre prime."],
@@ -404,6 +415,16 @@ def progress_html(t: dict, n: int, total: int, story: str = "", said: str = "") 
     if said:
         out += f'<p class="ss-said">{rich(said)}</p>'
     return out
+
+
+def example_choices(lang: str) -> list[tuple[str, int]]:
+    index = 0 if lang == "en" else 1
+    return [(names[index], i) for i, names in enumerate(EXAMPLE_NAMES)]
+
+
+def use_example(choice):
+    """Put the chosen example in the message box (the dropdown holds its number)."""
+    return EXAMPLES[choice][0] if choice is not None else gr.update()
 
 
 def lang_code(language: str) -> str:
@@ -878,6 +899,7 @@ def switch_language(language: str, state: dict):
         hud_html(lang, "check"),
         intro_html(lang, "check"),
         gr.update(label=t["label"], placeholder=t["placeholder"]),
+        gr.update(choices=example_choices(lang), value=None, label=t["examples"]),
         gr.update(value=t["button"]),
         "",  # clear the previous check result, which is in the other language
         gr.update(value=None, visible=False),
@@ -1002,7 +1024,10 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                     label=en["label"], placeholder=en["placeholder"], lines=8, max_length=MAX_CHARS
                 )
                 button = gr.Button(en["button"], variant="primary", size="lg")
-                gr.Examples(examples=EXAMPLES, inputs=message, cache_examples=False)
+                example = gr.Dropdown(
+                    choices=example_choices("en"), value=None, label=en["examples"], elem_id="ss-examples",
+                    filterable=False,  # a plain list: no keyboard popping up on phones
+                )
             with gr.Column(elem_classes="ss-pane", min_width=420):
                 scanner = gr.HTML(idle_panel("en", en["idle_check"]), elem_id="check-scanner")
                 result = gr.HTML(elem_id="check-result")
@@ -1025,6 +1050,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
         ).then(None, js=scroll_to("game-scanner", "game-reveal"))
     next_button.click(next_card, inputs=[state, language], outputs=[state, *game_view])
 
+    example.change(use_example, inputs=example, outputs=message)
     button.click(
         scan, inputs=[message, language], outputs=[result, marked, scanner], show_progress="hidden"
     ).then(None, js=scroll_to("check-scanner", "check-result"))
@@ -1032,7 +1058,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
         switch_language,
         inputs=[language, state],
         outputs=[nav_actions, hero, game_tab, game_hud, game_intro, *game_view, check_tab, check_hud,
-                 check_intro, message, button, result, marked, scanner, safe_tab, safe_hud, safe_page, about],
+                 check_intro, message, example, button, result, marked, scanner, safe_tab, safe_hud, safe_page, about],
     )
 
 
@@ -1195,6 +1221,9 @@ button.primary:hover { opacity: .8; }
 button.secondary { border: 1px solid var(--ss-line-strong) !important;
   transition: background-color .12s linear, color .12s linear !important; }
 button.secondary:hover { background: var(--ss-invert-bg) !important; color: var(--ss-invert-fg) !important; }
+
+#ss-examples label > span, #ss-examples .label-wrap span { font-family: var(--font-mono); font-size: .6875rem;
+  letter-spacing: .15em; text-transform: uppercase; color: var(--ss-muted); }
 
 /* ---------- Callouts, key chips, counters. */
 .ss-callout { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-line-strong); background: var(--ss-raised);
@@ -1400,6 +1429,16 @@ SCRIPT = """
     new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener('DOMContentLoaded', scan);
   }
+
+  // Gradio's dropdown has no placeholder option: add one, in the page's language.
+  const hintExamples = () => {
+    const input = document.querySelector('#ss-examples input');
+    if (!input) return;
+    const french = document.getElementById('ss-examples').textContent.includes('essayez');
+    const hint = french ? 'Choisissez…' : 'Choose one…';
+    if (input.placeholder !== hint) input.placeholder = hint;
+  };
+  new MutationObserver(hintExamples).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
   // Theme toggle: cross-fade the colour tokens, remember the choice.
   document.addEventListener('click', (event) => {

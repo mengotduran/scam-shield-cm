@@ -5,8 +5,12 @@ amounts, dates and transaction ids are invented. The real ones copy the format
 of genuine MTN MoMo and Orange Money messages; the fake ones copy the tricks
 seen in reported scams. None of them is a row from data/.
 
-ScamShield is not expected to get all of them right: the last fake is a kind
-of scam the rules don't know yet, and the challenge shows that honestly.
+ScamShield is not expected to get all of them right: the Pidgin "new number"
+fake is a kind of scam the rules don't know yet, and the challenge shows that
+honestly.
+
+Pop-up cards copy the format of MTN's real withdrawal prompt (seen in data/).
+The question there is "do you enter your PIN?", and the right answer is no.
 """
 
 from dataclasses import dataclass
@@ -18,6 +22,9 @@ class Card:
     is_scam: bool
     explain_en: str  # why it's real or fake, shown after the guess
     explain_fr: str
+    kind: str = "message"  # "message", or "popup" for a PIN prompt on the phone
+    story_en: str = ""  # what happened just before, for pop-up cards
+    story_fr: str = ""
 
 
 CARDS: tuple[Card, ...] = (
@@ -78,10 +85,11 @@ CARDS: tuple[Card, ...] = (
         "at 2026-12-14 Message from sender: Your new balance: 78,500 XAF. Financial Transaction Id: 10293847566.",
         True,
         "Fake receipt. The 'new balance' is typed inside the sender's message, there is no exact time, "
-        "and the scammer typed 'MobileMoney' at the top to look official. Dial *126# to see your real balance.",
+        "and the scammer typed 'MobileMoney' at the top to look official. Check your real balance on *126#, "
+        "and if a PIN pop-up appears first, reject it.",
         "Faux reçu. Le « nouveau solde » est écrit dans le message de l'expéditeur, il n'y a pas d'heure "
-        "exacte, et l'escroc a tapé « MobileMoney » en haut pour faire officiel. Composez *126# pour voir "
-        "votre vrai solde.",
+        "exacte, et l'escroc a tapé « MobileMoney » en haut pour faire officiel. Vérifiez votre vrai solde "
+        "sur *126#, et si une demande de PIN apparaît d'abord, refusez-la.",
     ),
     Card(
         "Bonjour, je vous ai envoyé 75000 F par erreur, c'était pour l'hôpital de ma mère. "
@@ -122,5 +130,37 @@ CARDS: tuple[Card, ...] = (
         "Faux : un « proche » avec un nouveau numéro qui a besoin d'argent en urgence. ScamShield ne "
         "connaît pas encore cette arnaque et peut la manquer. Appelez la personne sur son ancien numéro "
         "avant d'envoyer quoi que ce soit.",
+    ),
+    # --- PIN pop-ups ----------------------------------------------------------
+    Card(
+        "Beware ! 25000 F to be withdrawn from your account! Enter your PIN code to confirm this "
+        "transaction No 1029384757 initiated by ETS NGOLO",
+        True,
+        "Reject it. This pop-up is real, it comes from MTN, and it even says 'Beware': your PIN would send "
+        "25,000 F to the caller. Receiving money never needs your PIN. The 'sent by mistake' story and the "
+        "fake SMS are only the bait.",
+        "Refusez. Cette fenêtre est réelle, elle vient de MTN et dit même « Beware » (attention) : votre PIN "
+        "enverrait 25 000 F à l'appelant. Recevoir de l'argent ne demande jamais votre PIN. L'histoire de "
+        "« l'argent envoyé par erreur » et le faux SMS ne sont que l'appât.",
+        kind="popup",
+        story_en="A man calls: \"I sent you 25,000 F by mistake, please check your phone.\" "
+        "A fake 'money received' SMS arrives, then this pop-up appears.",
+        story_fr="Un homme appelle : « Je vous ai envoyé 25 000 F par erreur, regardez votre téléphone. » "
+        "Un faux SMS « argent reçu » arrive, puis cette fenêtre apparaît.",
+    ),
+    Card(
+        "Beware ! 15000 F to be withdrawn from your account! Enter your PIN code to confirm this "
+        "transaction No 1029384758 initiated by AGENT KAMDEM",
+        True,
+        "Reject it. Someone started this withdrawal earlier, and it waits until you open *126#, hoping "
+        "you type your PIN out of habit. Before every PIN, read: what, how much, to whom? If you didn't "
+        "start it, reject it.",
+        "Refusez. Quelqu'un a lancé ce retrait plus tôt, et il attend que vous ouvriez *126#, en espérant "
+        "que vous tapiez votre PIN par habitude. Avant chaque PIN, lisez : quoi, combien, pour qui ? Si "
+        "vous ne l'avez pas lancé, refusez.",
+        kind="popup",
+        story_en="Nobody called you. You dial *126# to check your balance, and this appears before the menu.",
+        story_fr="Personne ne vous a appelé. Vous composez *126# pour voir votre solde, et ceci apparaît "
+        "avant le menu.",
     ),
 )

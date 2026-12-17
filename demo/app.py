@@ -52,6 +52,7 @@ TEXT = {
         ),
         "progress": "Message {n} of {total}",
         "you_said": "You said: {guess}. ScamShield is checking...",
+        "idle_game": "Make your guess. ScamShield scans the message after you.",
         "real": "✅ Real",
         "fake": "🚩 Fake",
         "next": "Next message",
@@ -79,6 +80,7 @@ TEXT = {
         "placeholder": "Paste the message here",
         "button": "Check",
         "empty": "Paste a message first.",
+        "idle_check": "Paste a message and press Check.",
         "scam": "### ⚠️ Likely scam\nRed flags found:",
         "clean": (
             "### No red flags found\n"
@@ -114,6 +116,7 @@ TEXT = {
         ),
         "progress": "Message {n} sur {total}",
         "you_said": "Votre réponse : {guess}. ScamShield vérifie...",
+        "idle_game": "Faites votre choix. ScamShield analyse le message après vous.",
         "real": "✅ Vrai",
         "fake": "🚩 Faux",
         "next": "Message suivant",
@@ -143,6 +146,7 @@ TEXT = {
         "placeholder": "Collez le message ici",
         "button": "Vérifier",
         "empty": "Collez d'abord un message.",
+        "idle_check": "Collez un message et appuyez sur Vérifier.",
         "scam": "### ⚠️ Arnaque probable\nSignes d'alerte trouvés :",
         "clean": (
             "### Aucun signe d'alerte trouvé\n"
@@ -230,9 +234,9 @@ SCAN_STEPS = {
     "broken_receipt": ("Comparing with the real MTN receipt format", "Comparaison avec le vrai reçu MTN"),
 }
 SCAN_TEXT = {
-    "en": {"scanning": "SCANNING", "done": "SCAN COMPLETE", "ok": "OK", "found": "FOUND",
+    "en": {"ready": "READY", "scanning": "SCANNING", "done": "SCAN COMPLETE", "ok": "OK", "found": "FOUND",
            "flags": "{n} RED FLAG(S)", "none": "NO RED FLAGS"},
-    "fr": {"scanning": "ANALYSE EN COURS", "done": "ANALYSE TERMINÉE", "ok": "OK", "found": "TROUVÉ",
+    "fr": {"ready": "PRÊT", "scanning": "ANALYSE EN COURS", "done": "ANALYSE TERMINÉE", "ok": "OK", "found": "TROUVÉ",
            "flags": "{n} SIGNE(S) D'ALERTE", "none": "AUCUN SIGNE D'ALERTE"},
 }
 PREVIEW_CHARS = 400
@@ -269,6 +273,17 @@ def scanner_html(message: str, lang: str, results: list[bool], finished: bool) -
         + ("" if finished else f'<div class="ss-msg"><div class="ss-laser"></div>{html.escape(preview)}</div>')
         + f'<div class="ss-log">{"".join(lines)}</div>'
         + "</div>"
+    )
+
+
+def idle_panel(lang: str, hint: str) -> str:
+    """The scan panel before anything is scanned."""
+    return (
+        '<div class="ss-scan ss-idle">'
+        f'<div class="ss-head"><span>SCAMSHIELD // {SCAN_TEXT[lang]["ready"]}</span><span>0%</span></div>'
+        '<div class="ss-bar"><div style="width:0%"></div></div>'
+        f'<div class="ss-log"><div>&gt; {html.escape(hint)}<span class="ss-cursor">_</span></div></div>'
+        "</div>"
     )
 
 
@@ -310,7 +325,7 @@ def scan(message: str, language: str):
     result, the highlighted message and the scan panel)."""
     lang = lang_code(language)
     if not message or not message.strip():
-        yield (*run_check(message, language), gr.update(value="", visible=False))
+        yield (*run_check(message, language), idle_panel(lang, TEXT[lang]["idle_check"]))
         return
     message = message[:MAX_CHARS]
     hide = gr.update(value=None, visible=False)
@@ -371,7 +386,7 @@ def render_game(state: dict, language: str):
             gr.update(value=None, visible=False),
             gr.update(visible=False),
             score,
-            gr.update(value="", visible=False),
+            gr.update(value=idle_panel(lang, t["idle_game"]), visible=True),
         )
 
     verdict = check(card.text)
@@ -422,7 +437,7 @@ def make_guess(says_fake: bool, state: dict, language: str):
         yield (
             state,
             f"### {progress}\n{said}",
-            hidden,  # message (the scan panel shows it)
+            gr.update(visible=True),  # message
             hidden,  # real button
             hidden,  # fake button
             gr.update(value="", visible=False),  # reveal
@@ -459,7 +474,8 @@ def start(language: str):
 
 
 def switch_language(language: str, state: dict):
-    t = TEXT[lang_code(language)]
+    lang = lang_code(language)
+    t = TEXT[lang]
     return (
         t["intro"],
         gr.update(label=t["tab_game"]),
@@ -471,59 +487,133 @@ def switch_language(language: str, state: dict):
         gr.update(value=t["button"]),
         "",  # clear the previous check result, which is in the other language
         gr.update(value=None, visible=False),
-        gr.update(value="", visible=False),
+        idle_panel(lang, t["idle_check"]),
         t["tips"],
         t["about"],
     )
 
 
+# --- Page --------------------------------------------------------------------
+# Black and white, thin borders, square corners: Inter for text and JetBrains
+# Mono for the scan panel. Each tab is one wide card split in two: what you do
+# on the left, what ScamShield does on the right. On phones the halves stack.
+
+THEME = gr.themes.Base(
+    primary_hue=gr.themes.colors.neutral,
+    secondary_hue=gr.themes.colors.neutral,
+    neutral_hue=gr.themes.colors.neutral,
+    radius_size=gr.themes.sizes.radius_none,
+    font=[gr.themes.GoogleFont("Inter"), "system-ui", "sans-serif"],
+    font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "ui-monospace", "monospace"],
+).set(
+    body_background_fill="#ffffff",
+    body_text_color="#000000",
+    body_text_color_subdued="#525252",
+    block_border_color="#e5e5e5",
+    block_shadow="none",
+    block_label_text_color="#525252",
+    input_border_color="#000000",
+    input_border_color_focus="#000000",
+    input_shadow="none",
+    input_shadow_focus="none",
+    button_primary_background_fill="#000000",
+    button_primary_background_fill_hover="#525252",
+    button_primary_text_color="#ffffff",
+    button_primary_border_color="#000000",
+    button_secondary_background_fill="#ffffff",
+    button_secondary_background_fill_hover="#f5f5f5",
+    button_secondary_text_color="#000000",
+    button_secondary_border_color="#000000",
+    color_accent="#000000",
+    color_accent_soft="#f5f5f5",
+    body_background_fill_dark="#000000",
+    body_text_color_dark="#ffffff",
+    block_background_fill_dark="#000000",
+    block_border_color_dark="#262626",
+    input_background_fill_dark="#0a0a0a",
+    input_border_color_dark="#a3a3a3",
+    button_primary_background_fill_dark="#ffffff",
+    button_primary_background_fill_hover_dark="#d4d4d4",
+    button_primary_text_color_dark="#000000",
+    button_primary_border_color_dark="#ffffff",
+    button_secondary_background_fill_dark="#000000",
+    button_secondary_background_fill_hover_dark="#171717",
+    button_secondary_text_color_dark="#ffffff",
+    button_secondary_border_color_dark="#ffffff",
+)
+
+# Scroll to the results once a scan ends: on phones the results sit below the
+# input, so jump to the scan panel; on wide screens just bring the verdict into view.
+SCROLL_JS = """(phoneTarget, wideTarget) => {
+  const narrow = window.innerWidth < 900;
+  const el = document.getElementById(narrow ? phoneTarget : wideTarget);
+  if (el) el.scrollIntoView({behavior: 'smooth', block: narrow ? 'start' : 'nearest'});
+}"""
+
+
+def scroll_to(phone_target: str, wide_target: str) -> str:
+    return f"() => ({SCROLL_JS})('{phone_target}', '{wide_target}')"
+
+
 en = TEXT["en"]
-with gr.Blocks(title="ScamShield CM", analytics_enabled=False) as demo:
+with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) as demo:
     state = gr.State(new_game)
-    language = gr.Radio(list(LANGUAGES), value="English", label="Language / Langue")
-    intro = gr.Markdown(en["intro"])
+
+    with gr.Row(elem_id="ss-header", equal_height=False):
+        with gr.Column(scale=4, min_width=300):
+            intro = gr.Markdown(en["intro"])
+        with gr.Column(scale=1, min_width=220):
+            language = gr.Radio(list(LANGUAGES), value="English", label="Language / Langue")
 
     with gr.Tab(en["tab_game"]) as game_tab:
-        game_intro = gr.Markdown(en["game_intro"])
-        progress = gr.Markdown()
-        card_text = gr.Textbox(show_label=False, lines=5, interactive=False)
-        with gr.Row():
-            real_button = gr.Button(en["real"], size="lg")
-            fake_button = gr.Button(en["fake"], variant="stop", size="lg")
-        game_scanner = gr.HTML(visible=False, elem_id="game-scanner")
-        card_marked = gr.HTML(visible=False)
-        reveal = gr.Markdown(visible=False)
-        next_button = gr.Button(en["next"], variant="primary", visible=False)
-        score = gr.Markdown()
+        game_intro = gr.Markdown(en["game_intro"], elem_classes="ss-lead")
+        with gr.Row(elem_classes="ss-card", equal_height=True):
+            with gr.Column(elem_classes="ss-pane", min_width=420):
+                progress = gr.Markdown()
+                card_text = gr.Textbox(show_label=False, lines=6, interactive=False)
+                card_marked = gr.HTML(visible=False)
+                with gr.Row():
+                    real_button = gr.Button(en["real"], size="lg")
+                    fake_button = gr.Button(en["fake"], size="lg")
+                next_button = gr.Button(en["next"], variant="primary", size="lg", visible=False)
+                score = gr.Markdown()
+            with gr.Column(elem_classes="ss-pane", min_width=420):
+                game_scanner = gr.HTML(idle_panel("en", en["idle_game"]), elem_id="game-scanner")
+                reveal = gr.Markdown(visible=False, elem_id="game-reveal")
 
     with gr.Tab(en["tab_check"]) as check_tab:
-        check_intro = gr.Markdown(en["check_intro"])
-        message = gr.Textbox(label=en["label"], placeholder=en["placeholder"], lines=6, max_length=MAX_CHARS)
-        button = gr.Button(en["button"], variant="primary")
-        scanner = gr.HTML(visible=False)
-        result = gr.Markdown(elem_id="check-result")
-        marked = gr.HTML(visible=False)
-        gr.Examples(examples=EXAMPLES, inputs=message, cache_examples=False)
+        check_intro = gr.Markdown(en["check_intro"], elem_classes="ss-lead")
+        with gr.Row(elem_classes="ss-card", equal_height=True):
+            with gr.Column(elem_classes="ss-pane", min_width=420):
+                message = gr.Textbox(
+                    label=en["label"], placeholder=en["placeholder"], lines=8, max_length=MAX_CHARS
+                )
+                button = gr.Button(en["button"], variant="primary", size="lg")
+                gr.Examples(examples=EXAMPLES, inputs=message, cache_examples=False)
+            with gr.Column(elem_classes="ss-pane", min_width=420):
+                scanner = gr.HTML(idle_panel("en", en["idle_check"]), elem_id="check-scanner")
+                result = gr.Markdown(elem_id="check-result")
+                marked = gr.HTML(visible=False)
 
-    tips = gr.Markdown(en["tips"])
-    about = gr.Markdown(en["about"])
+    with gr.Row(elem_id="ss-footer", equal_height=False):
+        with gr.Column(min_width=300):
+            tips = gr.Markdown(en["tips"])
+        with gr.Column(min_width=300):
+            about = gr.Markdown(en["about"])
 
     game_view = [progress, card_text, real_button, fake_button, reveal, card_marked, next_button, score,
                  game_scanner]
     demo.load(start, inputs=language, outputs=[state, *game_view])
-    # After the scan, scroll so the results start at the top of the screen.
-    scroll_to_scan = "() => document.getElementById('game-scanner').scrollIntoView({behavior: 'smooth'})"
+    # The scan panel is the progress display, so Gradio's own loading overlay is hidden.
     for guess_button, guess in [(real_button, guess_real), (fake_button, guess_fake)]:
         guess_button.click(
             guess, inputs=[state, language], outputs=[state, *game_view], show_progress="hidden"
-        ).then(None, js=scroll_to_scan)
+        ).then(None, js=scroll_to("game-scanner", "game-reveal"))
     next_button.click(next_card, inputs=[state, language], outputs=[state, *game_view])
 
-    # The scan panel is the progress display, so Gradio's own loading overlay is hidden.
-    # When the scan finishes, the page scrolls down to the verdict.
     button.click(
         scan, inputs=[message, language], outputs=[result, marked, scanner], show_progress="hidden"
-    ).then(None, js="() => document.getElementById('check-result').scrollIntoView({behavior: 'smooth'})")
+    ).then(None, js=scroll_to("check-scanner", "check-result"))
     language.change(
         switch_language,
         inputs=[language, state],
@@ -532,45 +622,87 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False) as demo:
     )
 
 
-# The scan panel: a dark "terminal" with a green line sweeping over the message.
 CSS = """
-.ss-scan { background: #07110c; color: #3dff8f; border: 1px solid #1f6b43; border-radius: 10px;
-  padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px;
-  box-shadow: 0 0 18px rgba(61, 255, 143, 0.15); }
+/* Page width: use the screen, up to a comfortable reading width. */
+.gradio-container { padding: 0 !important; }
+.gradio-container .main.app { max-width: 1280px !important; margin: 0 auto !important; padding: 32px 40px !important; }
+footer { display: none !important; }
+
+#ss-header { align-items: flex-end; border-bottom: 1px solid var(--body-text-color); padding-bottom: 20px;
+  margin-bottom: 8px; }
+#ss-header h1 { font-size: 2.2rem; letter-spacing: -0.03em; line-height: 1.15; margin: 0 0 6px; }
+#ss-header p { color: var(--body-text-color-subdued); margin: 0; }
+.ss-lead { color: var(--body-text-color-subdued); }
+
+/* Tabs: plain text, the selected one underlined in black. */
+button[role="tab"] { font-weight: 500; font-size: 0.95rem; }
+button[role="tab"][aria-selected="true"] { font-weight: 600; color: var(--body-text-color) !important; }
+
+/* The two-pane card. */
+.ss-card { border: 1px solid var(--body-text-color); gap: 0 !important; flex-wrap: wrap; }
+.ss-pane { padding: 24px !important; gap: 14px !important; }
+.ss-card > .ss-pane + .ss-pane { border-left: 1px solid var(--body-text-color); }
+@media (max-width: 900px) {
+  .gradio-container .main.app { padding: 20px 16px !important; }
+  .ss-card > .ss-pane + .ss-pane { border-left: none; border-top: 1px solid var(--body-text-color); }
+  .ss-pane { padding: 16px !important; }
+  #ss-header h1 { font-size: 1.8rem; }
+}
+button { font-weight: 500 !important; }
+button.secondary { border: 1px solid var(--body-text-color) !important; }
+
+#ss-footer { border-top: 1px solid var(--border-color-primary); margin-top: 24px; padding-top: 16px;
+  font-size: 0.88rem; color: var(--body-text-color-subdued); }
+
+/* Gradio pads HTML blocks; the scan panel and the marked message use the full pane width. */
+.ss-pane .html-container { padding: 0 !important; }
+
+/* The scan panel: a black terminal with a white line sweeping over the message. */
+.ss-scan { background: #000; color: #fff; border: 1px solid #000; padding: 16px;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
+.dark .ss-scan { border-color: #404040; }
 /* Gradio styles text inside HTML blocks, so the colours are forced here. */
-.ss-scan .ss-head, .ss-scan .ss-log, .ss-scan .ss-log div { color: #3dff8f !important; }
-.ss-scan .ss-msg { color: #a6f5c8 !important; }
-.ss-scan .ss-head span { color: #3dff8f !important; }
-.ss-head { display: flex; justify-content: space-between; gap: 12px; font-weight: 700;
-  letter-spacing: 0.06em; margin-bottom: 8px; }
-.ss-bar { height: 6px; background: #12301f; border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
-.ss-bar div { height: 100%; background: #3dff8f; box-shadow: 0 0 8px #3dff8f; transition: width 0.4s ease; }
+.ss-scan .ss-head, .ss-scan .ss-head span, .ss-scan .ss-log, .ss-scan .ss-log div { color: #fff !important; }
+.ss-scan .ss-head span:last-child { color: #a3a3a3 !important; }
+.ss-scan .ss-msg { color: #d4d4d4 !important; }
+.ss-head { display: flex; justify-content: space-between; gap: 12px; font-weight: 600;
+  letter-spacing: 0.04em; margin-bottom: 10px; }
+.ss-bar { height: 4px; background: #262626; overflow: hidden; margin-bottom: 14px; }
+.ss-bar div { height: 100%; background: #fff; transition: width 0.4s ease; }
 .ss-msg { position: relative; overflow: hidden; white-space: pre-wrap; word-break: break-word;
-  color: #a6f5c8; background: #0b1912; border: 1px dashed #1f6b43; border-radius: 6px; padding: 10px;
-  margin-bottom: 12px; max-height: 220px; }
-.ss-laser { position: absolute; left: 0; right: 0; height: 3px; top: 0; background: #3dff8f;
-  box-shadow: 0 0 12px 4px rgba(61, 255, 143, 0.6); animation: ss-sweep 1.2s ease-in-out infinite alternate; }
+  background: #0a0a0a; border: 1px dashed #404040; padding: 12px; margin-bottom: 14px; max-height: 240px; }
+.ss-laser { position: absolute; left: 0; right: 0; height: 2px; top: 0; background: #fff;
+  box-shadow: 0 0 14px 4px rgba(255, 255, 255, 0.55); animation: ss-sweep 1.2s ease-in-out infinite alternate; }
 .ss-done .ss-laser { display: none; }
 .ss-log div { margin: 2px 0; }
-.ss-scan .ss-ok { color: #3dff8f !important; }
-.ss-scan .ss-bad { color: #ff5c5c !important; text-shadow: 0 0 6px rgba(255, 92, 92, 0.7); }
+.ss-idle .ss-log div { color: #a3a3a3 !important; }
+.ss-scan .ss-ok { color: #a3a3a3 !important; font-weight: 600; }
+.ss-scan .ss-bad { color: #ff4d4f !important; font-weight: 600; }
 .ss-cursor { animation: ss-blink 0.7s steps(1) infinite; }
-@keyframes ss-sweep { from { top: 0; } to { top: calc(100% - 3px); } }
+@keyframes ss-sweep { from { top: 0; } to { top: calc(100% - 2px); } }
 @keyframes ss-blink { 50% { opacity: 0; } }
+
 /* Red flags highlighted in the message (both tabs). */
-.ss-marked { border: 1px solid var(--border-color-primary); border-radius: 8px; padding: 12px;
-  background: var(--block-background-fill); }
-.ss-marked-title { font-size: 13px; font-weight: 600; opacity: 0.75; margin-bottom: 6px; }
+.ss-marked { border: 1px solid var(--border-color-primary); padding: 14px; }
+.ss-marked-title { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--body-text-color-subdued); margin-bottom: 8px; }
 .ss-marked-text { white-space: pre-wrap; word-break: break-word; line-height: 1.9;
   color: var(--body-text-color); }
-.ss-marked mark { background: rgba(229, 72, 77, 0.18); color: inherit; border-bottom: 2px solid #e5484d;
-  border-radius: 3px; padding: 1px 2px; }
-.ss-marked .ss-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px;
-  background: #e5484d; color: #fff !important; font-size: 10px; font-weight: 700; line-height: 1.6;
+.ss-marked mark { background: rgba(255, 77, 79, 0.16); color: inherit; border-bottom: 2px solid #e5484d;
+  padding: 1px 2px; }
+.ss-marked .ss-tag { display: inline-block; margin-left: 4px; padding: 0 6px; background: #e5484d;
+  color: #fff !important; font-family: var(--font-mono); font-size: 0.7rem; line-height: 1.6;
   vertical-align: middle; }
+
 @media (prefers-reduced-motion: reduce) { .ss-laser, .ss-cursor { animation: none; } }
 """
 
 
+# Loaded through <head> rather than css=: Gradio rewrites css= rules to sit
+# inside its content area, which breaks the rules for the page itself and the
+# phone layout.
+HEAD = f"<style>{CSS}</style>"
+
+
 if __name__ == "__main__":
-    demo.launch(css=CSS)
+    demo.launch(theme=THEME, head=HEAD)

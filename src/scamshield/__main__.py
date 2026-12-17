@@ -6,7 +6,9 @@
 
 import sys
 
-from .rules import check
+from .rules import classify
+
+NEVER_PIN = "Never enter your PIN to receive money. If a PIN pop-up appears and you didn't start a payment, reject it."
 
 
 def main() -> None:
@@ -14,13 +16,20 @@ def main() -> None:
     if not text.strip():
         sys.exit('Usage: python -m scamshield "message to check"')
 
-    verdict = check(text)
-    if verdict.is_scam:
+    assessment = classify(text)
+    if assessment.kind == "scam":
         print("Likely scam. Red flags:")
-        for rule in verdict.reasons:
+        for rule in assessment.reasons:
             print(f"  - {rule.reason}")
+    elif assessment.kind == "takes_money":
+        print("This takes money from your account: entering your PIN approves a payment or withdrawal.")
+        print("Only do it if you started this payment yourself. " + NEVER_PIN)
+    elif assessment.kind == "unknown_format":
+        print("Unknown format: this says money arrived, but matches no MTN or Orange receipt format we know.")
+        print("Check your balance yourself (*126# on MTN, #150# on Orange). " + NEVER_PIN)
     else:
-        print("No red flags found. That doesn't prove it's safe: if in doubt, check your balance with *126# (MTN) or #150# (Orange).")
+        print("No red flags found. That doesn't prove it's safe: if in doubt, check your balance yourself.")
+        print(NEVER_PIN)
 
 
 if __name__ == "__main__":

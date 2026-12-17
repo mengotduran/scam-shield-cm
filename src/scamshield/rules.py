@@ -96,6 +96,24 @@ def unofficial_link(text: str) -> bool:
     return bool(unofficial_links(text))
 
 
+# Typing your PIN or a code to "receive" money. Receiving is automatic: a PIN
+# always approves money LEAVING your account. Scammers say "enter your code to
+# receive / validate the money" while a real withdrawal request waits on the phone.
+ENTER = r"\b(enter|type|input|dial|entre[rz]?|saisi(r|ssez)|tape[rz]?|compose[rz]?)\b"
+PIN_OR_CODE = r"\b(pin|code|mot de passe|password)\b"
+ENTER_PIN = ENTER + r".{0,40}?" + PIN_OR_CODE
+TO_RECEIVE = (
+    r"\b(to receive|pour recevoir|to accept|pour accepter|to unlock|pour d[ée]bloquer|to release"
+    r"|pour lib[ée]rer|to validate (the|my|your) (money|transfer|transaction|deposit)"
+    r"|pour valider (le transfert|la transaction|l'argent|le d[ée]p[oô]t)|money (go|fit|can) enter)\b"
+)
+
+
+def pin_to_receive(text: str) -> bool:
+    """Asks you to enter your PIN or a code in order to receive money."""
+    return has(ENTER_PIN, text) and has(TO_RECEIVE, text)
+
+
 # --- Template check --------------------------------------------------------
 
 
@@ -183,6 +201,14 @@ RULES: tuple[Rule, ...] = (
         broken_receipt,
         broken_receipt_spans,
     ),
+    Rule(
+        "pin_to_receive",
+        "Asks you to enter your PIN or a code to receive money. Receiving money never needs your PIN.",
+        "Vous demande d'entrer votre PIN ou un code pour recevoir de l'argent. Recevoir de l'argent "
+        "ne demande jamais votre PIN.",
+        pin_to_receive,
+        lambda text: find(ENTER_PIN, text) + find(TO_RECEIVE, text),
+    ),
 )
 
 # Cameroon numbers: optional +237 / 237, then 9 digits starting with 2 or 6,
@@ -209,6 +235,55 @@ def anonymise_phones(text: str) -> str:
     return PHONE.sub(lambda m: m.group() if is_official(m.group()) else "[PHONE]", text)
 
 
+# --- Beyond red flags ----------------------------------------------------------
+# These don't make a message a scam, but they change what the person should do.
+
+# A real MTN / Orange prompt asking for your PIN to approve a payment or a
+# withdrawal. It is genuine, but it TAKES money: fine if you started it, the
+# trap if someone just told you they sent you money.
+PIN_ONLY = r"\b(pin|code secret|mot de passe|password)\b"  # not "code": login codes are fine
+DEBIT = r"\b(withdraw\w*|retrait|payment|paiement|pay|payer|d[ée]bit\w*|purchase|achat)\b"
+
+
+def asks_pin_to_pay(text: str) -> bool:
+    """A prompt to type your PIN to approve money leaving your account."""
+    asks_pin = has(ENTER + r".{0,40}?" + PIN_ONLY, text) or has(r"\b(pin|code secret)\s*:", text)
+    return asks_pin and has(DEBIT, text)
+
+
+def takes_money_spans(text: str) -> list[Span]:
+    return find(ENTER + r".{0,40}?" + PIN_ONLY, text) + find(DEBIT, text)
+
+
+# Says money came in (any wording), as opposed to the strict template check above.
+MONEY_IN = r"\b(you have received|you received|vous avez re[cç]u|d[ée]p[oô]t effectu[ée])\b"
+
+# The genuine "money received" formats seen in data/. A message that says money
+# came in but matches none of them is either fake or a format we haven't seen
+# yet: MTN and Orange change their templates, so we say "unknown", not "fake".
+# When a new real format appears, add it here (tests/test_dataset.py fails until then).
+TIME = r"\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}:\d{2}"
+KNOWN_RECEIPTS = (
+    ("mtn_received_en", r"You have received [\d.,]+ ?XAF from .{1,80}? on your mobile money account at " + TIME
+     + r"\. Message from sender ?:"),
+    ("mtn_received_en_old", r"You have received [\d.,]+ ?XAF of .{1,80}? on your Mobile Money " + TIME
+     + r" account\. Message from the sender ?:"),
+    ("mtn_received_fr", r"Vous avez re[cç]u [\d.,]+ ?XAF de .{1,80}? sur votre compte mobile money (à )?" + TIME
+     + r"\. Message de l'exp[ée]diteur ?:"),
+    ("mtn_airtime_received", r"Y'ello, you have received [\d.,]+ ?FCFA airtime from "),
+    ("orange_deposit", r"D[ée]p[oô]t effectu[ée] par .{1,60}? to .{1,80}?\. Informations d[ée]taill[ée]es ?: "
+     r"Montant de transaction ?: [\d.,]+ ?FCFA"),
+)
+
+
+def says_money_came_in(text: str) -> bool:
+    return has(MONEY_IN, text)
+
+
+def matches_known_receipt(text: str) -> bool:
+    return any(has(pattern, text) for _, pattern in KNOWN_RECEIPTS)
+
+
 @dataclass(frozen=True)
 class Verdict:
     is_scam: bool
@@ -222,19 +297,47 @@ def check(text: str) -> Verdict:
     return Verdict(is_scam=bool(fired), reasons=fired)
 
 
+@dataclass(frozen=True)
+class Assessment:
+    """What a message is, for the person reading it.
+
+    kind is one of:
+      "scam"            red flags found (reasons says which)
+      "takes_money"     a PIN prompt that approves a payment or withdrawal
+      "unknown_format"  says money arrived, in no format we know: verify it
+      "clean"           nothing found (which doesn't prove it's safe)
+    """
+
+    kind: str
+    reasons: tuple[Rule, ...]
+
+
+def classify(text: str) -> Assessment:
+    verdict = check(text)
+    if verdict.is_scam:
+        return Assessment("scam", verdict.reasons)
+    text = anonymise_phones(text)
+    if asks_pin_to_pay(text):
+        return Assessment("takes_money", ())
+    if says_money_came_in(text) and not matches_known_receipt(text):
+        return Assessment("unknown_format", ())
+    return Assessment("clean", ())
+
+
 def highlight(text: str) -> list[tuple[str, str | None]]:
     """Split the message into pieces, each tagged with the name of the rule
-    that flags it, or None for the parts that aren't a red flag.
+    that flags it, or None for the parts that aren't a red flag. A PIN prompt
+    that takes money has its key words tagged "takes_money".
 
     Joining the pieces gives back the message exactly. When two red flags
     overlap, the one that starts first is kept.
     """
-    spans = sorted(
-        (start, end, rule.name)
-        for rule in check(text).reasons
-        for start, end in rule.where(text)
-        if end > start
-    )
+    assessment = classify(text)
+    if assessment.kind == "takes_money":
+        found = [(start, end, "takes_money") for start, end in takes_money_spans(text)]
+    else:
+        found = [(start, end, rule.name) for rule in assessment.reasons for start, end in rule.where(text)]
+    spans = sorted(span for span in found if span[1] > span[0])
     pieces: list[tuple[str, str | None]] = []
     position = 0
     for start, end, name in spans:

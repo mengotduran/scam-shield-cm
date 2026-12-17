@@ -44,10 +44,24 @@ MAX_CHARS = 5000
 
 TEXT = {
     "en": {
-        "intro": (
-            "# ScamShield CM\n"
-            "Spot mobile money scams in MTN MoMo and Orange Money messages, in English and French."
+        "hero_kicker": "Mobile money scam checker · Cameroon",
+        "hero_title": ("Spot the ", "scam", " before you pay."),
+        "hero_sub": (
+            "Test yourself against real and fake MTN MoMo and Orange Money messages, or paste one you "
+            "received. English and French. Nothing you type is stored."
         ),
+        "marquee": [
+            "Never enter your PIN to receive money",
+            "MTN: reply 0 to reject a PIN pop-up",
+            "Orange: #150*50# lists pending requests",
+            "Check your balance yourself, not the SMS",
+            "Never share a code you receive",
+        ],
+        "nav_cta": "Share a scam",
+        "theme": "Switch theme",
+        "hud_game": "{n} messages · You vs ScamShield",
+        "hud_check": "{n} checks · Nothing stored",
+        "hud_safe": "MTN + Orange · Read before your PIN",
         # Challenge tab
         "tab_game": "Real or fake?",
         "game_intro": (
@@ -154,11 +168,24 @@ TEXT = {
         ),
     },
     "fr": {
-        "intro": (
-            "# ScamShield CM\n"
-            "Repérez les arnaques mobile money dans les messages MTN MoMo et Orange Money, en français "
-            "et en anglais."
+        "hero_kicker": "Détecteur d'arnaques mobile money · Cameroun",
+        "hero_title": ("Repérez l'", "arnaque", " avant de payer."),
+        "hero_sub": (
+            "Testez-vous sur de vrais et de faux messages MTN MoMo et Orange Money, ou collez un message "
+            "reçu. En français et en anglais. Rien de ce que vous tapez n'est conservé."
         ),
+        "marquee": [
+            "Ne tapez jamais votre PIN pour recevoir de l'argent",
+            "MTN : répondez 0 pour refuser une demande de PIN",
+            "Orange : #150*50# affiche les demandes en attente",
+            "Vérifiez votre solde vous-même, pas le SMS",
+            "Ne partagez jamais un code reçu",
+        ],
+        "nav_cta": "Signaler une arnaque",
+        "theme": "Changer de thème",
+        "hud_game": "{n} messages · Vous contre ScamShield",
+        "hud_check": "{n} vérifications · Rien n'est conservé",
+        "hud_safe": "MTN + Orange · Lisez avant votre PIN",
         "tab_game": "Vrai ou faux ?",
         "game_intro": (
             "Lisez chaque message et décidez : est-ce un [[good:vrai]] message MTN ou Orange, ou un "
@@ -272,7 +299,7 @@ TEXT = {
     },
 }
 
-LANGUAGES = {"English": "en", "Français": "fr"}
+LANGUAGES = {"EN": "en", "FR": "fr"}
 
 # How to reject a PIN pop-up you didn't start, per operator: (English, French).
 # Checked by the project owner on 2026-12-17: MTN rejects with 0; the Orange
@@ -763,15 +790,92 @@ def start(language: str):
 # --- Language switch -----------------------------------------------------------
 
 
+# --- Page chrome: nav, hero, section headers, snow -----------------------------
+
+
+def nav_brand_html() -> str:
+    return '<div class="ss-brand"><span class="ss-dot"></span><span class="hud-label">ScamShield CM</span></div>'
+
+
+def nav_actions_html(lang: str) -> str:
+    """Theme toggle and the "share a scam" link, as nav cells."""
+    t = TEXT[lang]
+    return (
+        '<div class="ss-nav-actions">'
+        f'<button type="button" class="ss-nav-cell ss-theme-btn" data-ss-theme aria-label="{html.escape(t["theme"])}" '
+        f'title="{html.escape(t["theme"])}"><span class="ss-theme-icon"></span></button>'
+        f'<a class="ss-nav-cell ss-cta hud-label" href="{COLLECTOR_URL}" target="_blank" rel="noopener">'
+        f'{html.escape(t["nav_cta"])}</a></div>'
+    )
+
+
+def hero_html(lang: str) -> str:
+    t = TEXT[lang]
+    before, word, after = t["hero_title"]
+    items = "".join(f'<span class="hud-label">{html.escape(item)}</span><span class="ss-marquee-sep">/</span>'
+                    for item in t["marquee"])
+    track = f'<div class="ss-marquee-track">{items}</div>'
+    copy = f'<div class="ss-marquee-track" aria-hidden="true">{items}</div>'
+    return (
+        '<section class="ss-top">'
+        f'<p class="hud-label ss-reveal">{html.escape(t["hero_kicker"])}</p>'
+        f'<h1 class="ss-display ss-reveal">{html.escape(before)}<em>{html.escape(word)}</em>{html.escape(after)}</h1>'
+        f'<p class="ss-top-sub ss-reveal">{html.escape(t["hero_sub"])}</p>'
+        "</section>"
+        # The track is drawn twice for a seamless loop; the copy is hidden from screen readers.
+        f'<div class="ss-marquee">{track}{copy}</div>'
+    )
+
+
+HUD_NUMBERS = {"game": "01", "check": "02", "safe": "03"}
+
+
+def hud_html(lang: str, tab: str) -> str:
+    """The sticky header bar at the top of each tab: "01 / NAME" and a short tagline."""
+    t = TEXT[lang]
+    count = {"game": len(CARDS), "check": len(SCAN_STEPS), "safe": 0}[tab]
+    tagline = t[f"hud_{tab}"].format(n=count)
+    return (
+        '<div class="ss-hud">'
+        '<span class="ss-rule"></span><span class="ss-tick ss-tick-l"></span><span class="ss-tick ss-tick-r"></span>'
+        '<div class="ss-hud-bar">'
+        f'<p class="hud-label"><span class="ss-faint">{HUD_NUMBERS[tab]}</span><span class="ss-faint ss-slash">/</span>'
+        f'{html.escape(t["tab_" + tab])}</p>'
+        f'<p class="hud-label ss-faint ss-hud-tag">{html.escape(tagline)}</p>'
+        "</div></div>"
+    )
+
+
+def snow_html() -> str:
+    """Slow falling dots in the empty side gutters (wide screens). The values are
+    stepped, not random, so every visitor sees the same calm pattern."""
+    sides = []
+    for side in ("left", "right"):
+        flakes = []
+        for i in range(10):
+            a, b, c, d = ((i * k + off) % 1 for k, off in ((0.618, 0.11), (0.382, 0.37), (0.271, 0.53), (0.737, 0.21)))
+            duration = 15 + 12 * c
+            flakes.append(
+                f'<i class="ss-flake" style="--size:{2.4 + 2.64 * a:.2f}px;--drift:{-4 + 8 * b:.1f}px;'
+                f'--duration:{duration:.1f}s;--delay:{-duration * a:.1f}s;opacity:{0.32 + 0.3 * d:.2f};'
+                f'left:{20 + 56 * b:.0f}%"></i>'
+            )
+        sides.append(f'<div class="ss-snow-side ss-snow-{side}">{"".join(flakes)}</div>')
+    return f'<div class="ss-snow" aria-hidden="true">{"".join(sides)}</div>'
+
+
 def switch_language(language: str, state: dict):
     lang = lang_code(language)
     t = TEXT[lang]
     return (
-        t["intro"],
+        nav_actions_html(lang),
+        hero_html(lang),
         gr.update(label=t["tab_game"]),
+        hud_html(lang, "game"),
         intro_html(lang, "game"),
         *render_game(state, language),
         gr.update(label=t["tab_check"]),
+        hud_html(lang, "check"),
         intro_html(lang, "check"),
         gr.update(label=t["label"], placeholder=t["placeholder"]),
         gr.update(value=t["button"]),
@@ -779,15 +883,17 @@ def switch_language(language: str, state: dict):
         gr.update(value=None, visible=False),
         idle_panel(lang, t["idle_check"]),
         gr.update(label=t["tab_safe"]),
+        hud_html(lang, "safe"),
         safe_html(lang),
         t["about"],
     )
 
 
 # --- Page --------------------------------------------------------------------
-# Black and white, thin borders, square corners: Inter for text and JetBrains
-# Mono for the scan panel. Each tab is one wide card split in two: what you do
-# on the left, what ScamShield does on the right. On phones the halves stack.
+# Warm off-white / near-black, hairline lines, square corners. Archivo for the
+# big headings, Inter for text, Geist Mono for labels, buttons and the scan.
+# Content sits in one bordered 1280px column; each tab is a section with a
+# sticky "01 / NAME" header under the sticky nav.
 
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.neutral,
@@ -795,42 +901,54 @@ THEME = gr.themes.Base(
     neutral_hue=gr.themes.colors.neutral,
     radius_size=gr.themes.sizes.radius_none,
     font=[gr.themes.GoogleFont("Inter"), "system-ui", "sans-serif"],
-    font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "ui-monospace", "monospace"],
+    font_mono=[gr.themes.GoogleFont("Geist Mono"), "ui-monospace", "monospace"],
 ).set(
-    body_background_fill="#ffffff",
-    body_text_color="#000000",
-    body_text_color_subdued="#525252",
-    block_border_color="#e5e5e5",
+    body_background_fill="#f2f1ee",
+    body_text_color="#101014",
+    body_text_color_subdued="#1010149e",
+    background_fill_primary="#faf9f7",
+    background_fill_secondary="#e9e8e4",
+    block_background_fill="#faf9f7",
+    block_border_color="#10101429",
     block_shadow="none",
-    block_label_text_color="#525252",
-    input_border_color="#000000",
-    input_border_color_focus="#000000",
+    block_label_text_color="#1010149e",
+    input_background_fill="#faf9f7",
+    input_border_color="#10101466",
+    input_border_color_focus="#101014",
     input_shadow="none",
     input_shadow_focus="none",
-    button_primary_background_fill="#000000",
-    button_primary_background_fill_hover="#525252",
-    button_primary_text_color="#ffffff",
-    button_primary_border_color="#000000",
-    button_secondary_background_fill="#ffffff",
-    button_secondary_background_fill_hover="#f5f5f5",
-    button_secondary_text_color="#000000",
-    button_secondary_border_color="#000000",
-    color_accent="#000000",
-    color_accent_soft="#f5f5f5",
-    body_background_fill_dark="#000000",
-    body_text_color_dark="#ffffff",
-    block_background_fill_dark="#000000",
-    block_border_color_dark="#262626",
-    input_background_fill_dark="#0a0a0a",
-    input_border_color_dark="#a3a3a3",
+    button_primary_background_fill="#101014",
+    button_primary_background_fill_hover="#101014",
+    button_primary_text_color="#f2f1ee",
+    button_primary_border_color="#101014",
+    button_secondary_background_fill="transparent",
+    button_secondary_background_fill_hover="#101014",
+    button_secondary_text_color="#101014",
+    button_secondary_text_color_hover="#f2f1ee",
+    button_secondary_border_color="#10101466",
+    color_accent="#101014",
+    color_accent_soft="#e9e8e4",
+    body_background_fill_dark="#121316",
+    body_text_color_dark="#f2f1ee",
+    body_text_color_subdued_dark="#f2f1ee99",
+    background_fill_primary_dark="#101014",
+    background_fill_secondary_dark="#060607",
+    block_background_fill_dark="#101014",
+    block_border_color_dark="#f2f1ee26",
+    block_label_text_color_dark="#f2f1ee99",
+    input_background_fill_dark="#060607",
+    input_border_color_dark="#f2f1ee66",
+    input_border_color_focus_dark="#f2f1ee",
     button_primary_background_fill_dark="#ffffff",
-    button_primary_background_fill_hover_dark="#d4d4d4",
-    button_primary_text_color_dark="#000000",
+    button_primary_background_fill_hover_dark="#ffffff",
+    button_primary_text_color_dark="#0b0b0c",
     button_primary_border_color_dark="#ffffff",
-    button_secondary_background_fill_dark="#000000",
-    button_secondary_background_fill_hover_dark="#171717",
-    button_secondary_text_color_dark="#ffffff",
-    button_secondary_border_color_dark="#ffffff",
+    button_secondary_background_fill_dark="transparent",
+    button_secondary_background_fill_hover_dark="#ffffff",
+    button_secondary_text_color_dark="#f2f1ee",
+    button_secondary_text_color_hover_dark="#0b0b0c",
+    button_secondary_border_color_dark="#f2f1ee66",
+    color_accent_soft_dark="#060607",
 )
 
 # Scroll to the results once a scan ends: on phones the results sit below the
@@ -846,28 +964,22 @@ def scroll_to(phone_target: str, wide_target: str) -> str:
     return f"() => ({SCROLL_JS})('{phone_target}', '{wide_target}')"
 
 
-# A small status line above the title.
-EYEBROW = (
-    '<div class="ss-eyebrow"><span class="ss-dot"></span>'
-    f"RULES ENGINE V1 · {len(SCAN_STEPS)} CHECKS · MTN MOMO + ORANGE MONEY · EN / FR</div>"
-)
-
 en = TEXT["en"]
 with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) as demo:
     state = gr.State(new_game)
+    gr.HTML(snow_html(), elem_id="ss-snow-host")
 
-    with gr.Row(elem_id="ss-header", equal_height=False):
-        with gr.Column(scale=4, min_width=300):
-            gr.HTML(EYEBROW)
-            intro = gr.Markdown(en["intro"])
-        with gr.Column(scale=1, min_width=200, elem_id="ss-lang-col"):
-            language = gr.Radio(
-                list(LANGUAGES), value="English", show_label=False, container=False, elem_id="ss-lang"
-            )
+    with gr.Row(elem_id="ss-nav", equal_height=True):
+        gr.HTML(nav_brand_html(), elem_id="ss-brand-cell")
+        language = gr.Radio(list(LANGUAGES), value="EN", show_label=False, container=False, elem_id="ss-lang")
+        nav_actions = gr.HTML(nav_actions_html("en"), elem_id="ss-actions-cell")
+
+    hero = gr.HTML(hero_html("en"), elem_id="ss-hero-host")
 
     with gr.Tab(en["tab_game"]) as game_tab:
-        game_intro = gr.HTML(intro_html("en", "game"))
-        with gr.Row(elem_classes="ss-card", equal_height=True):
+        game_hud = gr.HTML(hud_html("en", "game"), elem_classes="ss-hud-host")
+        game_intro = gr.HTML(intro_html("en", "game"), elem_classes="ss-reveal")
+        with gr.Row(elem_classes=["ss-card", "ss-reveal"], equal_height=True):
             with gr.Column(elem_classes="ss-pane", min_width=420):
                 progress = gr.HTML()
                 card_text = gr.Textbox(show_label=False, lines=6, interactive=False)
@@ -882,8 +994,9 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                 reveal = gr.HTML(visible=False, elem_id="game-reveal")
 
     with gr.Tab(en["tab_check"]) as check_tab:
-        check_intro = gr.HTML(intro_html("en", "check"))
-        with gr.Row(elem_classes="ss-card", equal_height=True):
+        check_hud = gr.HTML(hud_html("en", "check"), elem_classes="ss-hud-host")
+        check_intro = gr.HTML(intro_html("en", "check"), elem_classes="ss-reveal")
+        with gr.Row(elem_classes=["ss-card", "ss-reveal"], equal_height=True):
             with gr.Column(elem_classes="ss-pane", min_width=420):
                 message = gr.Textbox(
                     label=en["label"], placeholder=en["placeholder"], lines=8, max_length=MAX_CHARS
@@ -896,6 +1009,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                 marked = gr.HTML(visible=False)
 
     with gr.Tab(en["tab_safe"]) as safe_tab:
+        safe_hud = gr.HTML(hud_html("en", "safe"), elem_classes="ss-hud-host")
         safe_page = gr.HTML(safe_html("en"))
 
     with gr.Row(elem_id="ss-footer"):
@@ -917,150 +1031,222 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
     language.change(
         switch_language,
         inputs=[language, state],
-        outputs=[intro, game_tab, game_intro, *game_view, check_tab, check_intro, message, button,
-                 result, marked, scanner, safe_tab, safe_page, about],
+        outputs=[nav_actions, hero, game_tab, game_hud, game_intro, *game_view, check_tab, check_hud,
+                 check_intro, message, button, result, marked, scanner, safe_tab, safe_hud, safe_page, about],
     )
 
 
 CSS = """
-/* Colours. One accent (green) for "working / safe", red for danger, the rest
-   black and white. Gradio adds .dark to <body> in dark mode. */
-:root { --ss-fg: #0a0a0a; --ss-bg: #ffffff; --ss-muted: #525252; --ss-line: #e5e5e5; --ss-hover: #f5f5f5;
+/* ---------- Tokens. Colour itself stays for what needs action (verdicts, scan
+   results, red flags, rule number 1, the danger card); the rest is ink on paper.
+   Gradio adds .dark to <body> in dark mode. Registered with @property so the
+   theme toggle can cross-fade them. */
+@property --ss-bg { syntax: "<color>"; inherits: true; initial-value: #f2f1ee; }
+@property --ss-raised { syntax: "<color>"; inherits: true; initial-value: #faf9f7; }
+@property --ss-sunken { syntax: "<color>"; inherits: true; initial-value: #e9e8e4; }
+@property --ss-fg { syntax: "<color>"; inherits: true; initial-value: #101014; }
+@property --ss-muted { syntax: "<color>"; inherits: true; initial-value: #1010149e; }
+@property --ss-faint { syntax: "<color>"; inherits: true; initial-value: #1010146b; }
+@property --ss-line { syntax: "<color>"; inherits: true; initial-value: #10101429; }
+@property --ss-line-strong { syntax: "<color>"; inherits: true; initial-value: #10101466; }
+@property --ss-invert-bg { syntax: "<color>"; inherits: true; initial-value: #101014; }
+@property --ss-invert-fg { syntax: "<color>"; inherits: true; initial-value: #f2f1ee; }
+
+:root { --ss-bg: #f2f1ee; --ss-raised: #faf9f7; --ss-sunken: #e9e8e4; --ss-fg: #101014; --ss-muted: #1010149e;
+  --ss-faint: #1010146b; --ss-line: #10101429; --ss-line-strong: #10101466; --ss-hover: #e9e8e4;
+  --ss-invert-bg: #101014; --ss-invert-fg: #f2f1ee;
   --ss-accent: #059669; --ss-accent-soft: rgba(5, 150, 105, 0.08);
-  --ss-danger: #dc2626; --ss-danger-soft: rgba(220, 38, 38, 0.07);
-  --ss-warn: #b45309; --ss-warn-soft: rgba(217, 119, 6, 0.08); }
-.dark { --ss-fg: #fafafa; --ss-bg: #000000; --ss-muted: #a3a3a3; --ss-line: #262626; --ss-hover: #141414;
+  --ss-danger: #b3261e; --ss-danger-soft: rgba(179, 38, 30, 0.07);
+  --ss-warn: #b45309; --ss-warn-soft: rgba(217, 119, 6, 0.08);
+  --ss-ease: cubic-bezier(0.215, 0.61, 0.355, 1); --ss-nav-h: 48px; --ss-pad: 40px; }
+.dark { --ss-bg: #121316; --ss-raised: #101014; --ss-sunken: #060607; --ss-fg: #f2f1ee; --ss-muted: #f2f1ee99;
+  --ss-faint: #f2f1ee61; --ss-line: #f2f1ee26; --ss-line-strong: #f2f1ee66; --ss-hover: #1a1b1f;
+  --ss-invert-bg: #ffffff; --ss-invert-fg: #0b0b0c;
   --ss-accent: #34d399; --ss-accent-soft: rgba(52, 211, 153, 0.08);
-  --ss-danger: #f87171; --ss-danger-soft: rgba(248, 113, 113, 0.08);
+  --ss-danger: #ff6259; --ss-danger-soft: rgba(255, 98, 89, 0.08);
   --ss-warn: #fbbf24; --ss-warn-soft: rgba(251, 191, 36, 0.08); }
+body.ss-theme-anim { transition: --ss-bg .4s, --ss-raised .4s, --ss-sunken .4s, --ss-fg .4s, --ss-muted .4s,
+  --ss-faint .4s, --ss-line .4s, --ss-line-strong .4s, --ss-invert-bg .4s, --ss-invert-fg .4s; }
+body.ss-theme-anim * { transition-duration: 0s !important; }
 
-/* Page width: use the screen, up to a comfortable reading width. */
-.gradio-container { padding: 0 !important; }
-.gradio-container .main.app { max-width: 1280px !important; margin: 0 auto !important; padding: 32px 40px !important; }
+/* ---------- Page: one bordered column, nothing outside it but the snow. */
+html, body, gradio-app, .gradio-container { background: var(--ss-bg) !important; }
+/* Gradio clips overflow on its container, which stops sticky elements from sticking;
+   clip only sideways (overflow-x: clip doesn't create a scroll container). */
+.gradio-container { padding: 0 !important; overflow: visible !important; overflow-x: clip !important; }
+.gradio-container .main.app { max-width: 1280px !important; margin: 0 auto !important; padding: 0 !important;
+  border-left: 1px solid var(--ss-line); border-right: 1px solid var(--ss-line); min-height: 100vh;
+  position: relative; z-index: 1; }
+.gradio-container .main.app > .wrap > .contain > .column { gap: 0 !important; }
 footer { display: none !important; }
-a { color: var(--ss-fg) !important; text-underline-offset: 3px; }
+a { color: var(--ss-fg) !important; text-underline-offset: 3px; text-decoration-color: var(--ss-faint); }
+a:hover { text-decoration-color: currentcolor; }
+.html-container { padding: 0 !important; }
+button { font-weight: 500 !important; }
+.hud-label { font-family: var(--font-mono); letter-spacing: .15em; text-transform: uppercase; font-size: .6875rem;
+  font-weight: 500; margin: 0; }
+.ss-faint { color: var(--ss-faint) !important; }
 
-/* Header */
-#ss-header { align-items: flex-end; border-bottom: 1px solid var(--ss-fg); padding-bottom: 20px; margin-bottom: 12px; }
-#ss-header h1 { font-size: 2.4rem; letter-spacing: -0.035em; line-height: 1.1; margin: 0 0 6px; }
-#ss-header p { color: var(--ss-muted); margin: 0; }
-.ss-eyebrow { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; color: var(--ss-muted);
-  display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+/* ---------- Nav: 48px, sticky, frosted, items as bordered cells. */
+#ss-nav { position: sticky; top: 0; z-index: 50; height: var(--ss-nav-h); gap: 0 !important;
+  flex-wrap: nowrap !important; align-items: stretch; border-bottom: 1px solid var(--ss-line);
+  background: color-mix(in srgb, var(--ss-bg) 95%, transparent); backdrop-filter: blur(4px); }
+#ss-nav > * { flex: 0 0 auto !important; min-width: 0 !important; width: auto !important; border: none !important;
+  background: transparent !important; padding: 0 !important; }
+#ss-nav > #ss-brand-cell { flex: 1 1 auto !important; }
+.ss-brand { height: var(--ss-nav-h); display: flex; align-items: center; gap: 10px; padding: 0 var(--ss-pad); }
+.ss-brand .hud-label { color: var(--ss-fg); font-weight: 600; }
 .ss-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ss-accent); flex-shrink: 0;
-  box-shadow: 0 0 0 0 var(--ss-accent); animation: ss-pulse 2s infinite; }
+  animation: ss-pulse 2s infinite; }
 @keyframes ss-pulse { 0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); } 70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
   100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); } }
-.ss-lead, .ss-lead p { color: var(--ss-muted); }
-
-/* Language switch: a two-button segmented control. */
-#ss-lang-col { align-items: flex-end; }
-#ss-lang { background: transparent !important; border: none !important; padding: 0 !important;
-  width: auto !important; margin-left: auto !important; }
-#ss-lang .wrap { display: inline-flex !important; gap: 0 !important; border: 1px solid var(--ss-fg); flex-wrap: nowrap; }
-#ss-lang label { margin: 0 !important; padding: 7px 16px !important; border: none !important; border-radius: 0 !important;
-  background: transparent !important; box-shadow: none !important; cursor: pointer; color: var(--ss-muted) !important;
-  font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.04em; transition: background 0.15s, color 0.15s; }
-#ss-lang label + label { border-left: 1px solid var(--ss-fg) !important; }
-#ss-lang label:hover { color: var(--ss-fg) !important; background: var(--ss-hover) !important; }
-#ss-lang label.selected { background: var(--ss-fg) !important; color: var(--ss-bg) !important; }
+#ss-lang { height: var(--ss-nav-h); }
+#ss-lang .wrap { display: flex !important; height: 100%; gap: 0 !important; flex-wrap: nowrap; }
+#ss-lang label { margin: 0 !important; height: 100%; padding: 0 18px !important; border: none !important;
+  border-left: 1px solid var(--ss-line) !important; border-radius: 0 !important; background: transparent !important;
+  box-shadow: none !important; cursor: pointer; display: flex; align-items: center;
+  font-family: var(--font-mono); letter-spacing: .15em; font-size: .6875rem; color: var(--ss-muted) !important;
+  transition: color .15s, background-color .12s linear; }
+#ss-lang label:hover { color: var(--ss-fg) !important; }
+#ss-lang label.selected { background: var(--ss-invert-bg) !important; color: var(--ss-invert-fg) !important; }
 #ss-lang label span { color: inherit !important; margin: 0 !important; }
 #ss-lang input { position: absolute; opacity: 0; width: 0; height: 0; }
+.ss-nav-actions { display: flex; height: var(--ss-nav-h); }
+.ss-nav-cell { height: var(--ss-nav-h); display: flex; align-items: center; justify-content: center; padding: 0 18px;
+  border: none; border-left: 1px solid var(--ss-line); background: transparent; color: var(--ss-muted);
+  cursor: pointer; text-decoration: none !important; transition: color .15s, opacity .15s; }
+.ss-nav-cell:hover { color: var(--ss-fg); }
+.ss-theme-icon { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid currentColor;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+a.ss-cta { background: var(--ss-invert-bg); color: var(--ss-invert-fg) !important; font-weight: 700; letter-spacing: .12em;
+  padding: 0 24px; }
+a.ss-cta:hover { opacity: .8; color: var(--ss-invert-fg) !important; }
 
-/* Tabs: a segmented control too, numbered 01 / 02, the open one filled. */
-.tab-wrapper { border-bottom: none !important; margin-bottom: 6px; }
+/* ---------- Hero and marquee. */
+.ss-top { padding: 72px var(--ss-pad) 56px; }
+.ss-top .hud-label { color: var(--ss-muted); margin-bottom: 18px; }
+h1.ss-display { font-family: "Archivo", var(--font), sans-serif !important; font-weight: 620 !important;
+  font-size: clamp(2.5rem, 5.2vw, 3.75rem) !important; letter-spacing: -0.035em !important; line-height: 1.02 !important;
+  margin: 0 0 18px !important; color: var(--ss-fg) !important; max-width: 900px; }
+h1.ss-display em { font-style: normal !important; color: var(--ss-danger) !important; }
+.ss-top-sub { color: var(--ss-muted) !important; font-size: 1rem; max-width: 620px; margin: 0; }
+.ss-marquee { display: flex; overflow: hidden; border-top: 1px solid var(--ss-line); border-bottom: 1px solid var(--ss-line);
+  padding: 12px 0; }
+.ss-marquee-track { flex-shrink: 0; min-width: 100%; display: flex; align-items: center; gap: 18px; padding-right: 18px;
+  animation: ss-marquee 36s linear infinite; }
+.ss-marquee:hover .ss-marquee-track { animation-play-state: paused; }
+.ss-marquee .hud-label { color: var(--ss-muted); white-space: nowrap; }
+.ss-marquee-sep { color: var(--ss-faint); font-family: var(--font-mono); font-size: .6875rem; }
+@keyframes ss-marquee { 100% { transform: translate(-100%); } }
+
+/* ---------- Tabs: nav-style cells, the open one inverted. */
+.tabs { gap: 0 !important; }
+.tab-wrapper { border-bottom: 1px solid var(--ss-line) !important; margin: 0 !important; padding: 0 !important; height: auto; }
 div[role="tablist"] { counter-reset: ss-tab; gap: 0 !important; border-bottom: none !important; }
-button[role="tab"] { counter-increment: ss-tab; border: 1px solid var(--ss-fg) !important; border-radius: 0 !important;
-  margin: 0 !important; padding: 10px 20px !important; font-weight: 500 !important; font-size: 0.95rem !important;
-  color: var(--ss-muted) !important; background: transparent !important; transition: background 0.15s, color 0.15s; }
-button[role="tab"] + button[role="tab"] { border-left: none !important; }
-button[role="tab"]::before { content: "0" counter(ss-tab); font-family: var(--font-mono); font-size: 0.72rem;
-  margin-right: 10px; color: var(--ss-muted); }
+button[role="tab"] { counter-increment: ss-tab; height: 48px; margin: 0 !important; padding: 0 24px !important;
+  border: none !important; border-right: 1px solid var(--ss-line) !important; border-radius: 0 !important;
+  font-family: var(--font-mono) !important; text-transform: uppercase; letter-spacing: .15em;
+  font-size: .6875rem !important; font-weight: 500 !important; color: var(--ss-muted) !important;
+  background: transparent !important; transition: color .15s, background-color .12s linear; }
+button[role="tab"]::before { content: "0" counter(ss-tab) " /"; color: var(--ss-faint); margin-right: 10px; }
 button[role="tab"]::after { display: none !important; }
-button[role="tab"]:hover { color: var(--ss-fg) !important; background: var(--ss-hover) !important; }
-button[role="tab"].selected { background: var(--ss-fg) !important; color: var(--ss-bg) !important; font-weight: 600 !important; }
-button[role="tab"].selected::before { color: inherit; opacity: 0.55; }
+button[role="tab"]:hover { color: var(--ss-fg) !important; }
+button[role="tab"].selected { background: var(--ss-invert-bg) !important; color: var(--ss-invert-fg) !important; }
+button[role="tab"].selected::before { color: inherit; opacity: .55; }
+.tabitem { padding: 0 !important; border: none !important; }
+.tabitem > .column { padding: 0 var(--ss-pad) 48px !important; gap: 20px !important; }
 
-/* The two-pane card. */
-.ss-card { border: 1px solid var(--ss-fg); gap: 0 !important; flex-wrap: wrap; }
-.ss-pane { padding: 24px !important; gap: 14px !important; }
-.ss-card > .ss-pane + .ss-pane { border-left: 1px solid var(--ss-fg); background: var(--ss-hover); }
-.ss-pane .html-container { padding: 0 !important; }
-button { font-weight: 500 !important; }
-button.secondary { border: 1px solid var(--ss-fg) !important; }
-/* The panes stretch to the same height; the buttons shouldn't stretch with them. */
-.ss-pane { justify-content: flex-start !important; }
-.ss-pane > * { flex: 0 0 auto !important; }
-/* Real and fake: a coloured square, and the colour on hover. */
+/* ---------- Sticky section header ("01 / NAME"), with a drawn rule and tick marks. */
+/* Gradio puts elem_classes on both the block and its inner element; only the block bleeds. */
+.block.ss-hud-host { position: sticky !important; top: var(--ss-nav-h); z-index: 30;
+  margin: 0 calc(-1 * var(--ss-pad)) !important; width: calc(100% + 2 * var(--ss-pad)) !important; max-width: none !important; }
+.ss-hud { position: relative; border-bottom: 1px solid var(--ss-line);
+  background: color-mix(in srgb, var(--ss-bg) 60%, transparent); backdrop-filter: blur(12px); }
+.ss-hud-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px var(--ss-pad); }
+.ss-hud-bar .hud-label { color: var(--ss-muted); }
+.ss-slash { margin: 0 8px; }
+.ss-rule { position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--ss-line); transform-origin: left; }
+.ss-tick { position: absolute; width: 11px; height: 11px; top: -5px; pointer-events: none; z-index: 2; }
+.ss-tick::before, .ss-tick::after { content: ""; position: absolute; background: var(--ss-line-strong); }
+.ss-tick::before { width: 1px; top: 5px; bottom: 0; left: 5px; }
+.ss-tick::after { height: 1px; top: 5px; left: 0; right: 0; }
+.ss-tick-l { left: -6px; }
+.ss-tick-r { right: -6px; }
 
-#ss-footer { border-top: 1px solid var(--ss-line); margin-top: 24px; padding-top: 16px; font-size: 0.88rem; color: var(--ss-muted); }
-
-@media (max-width: 900px) {
-  .gradio-container .main.app { padding: 20px 16px !important; }
-  .ss-card > .ss-pane + .ss-pane { border-left: none; border-top: 1px solid var(--ss-fg); }
-  .ss-pane { padding: 16px !important; }
-  #ss-header h1 { font-size: 1.9rem; }
-  #ss-lang-col { align-items: flex-start; }
-  #ss-lang { margin-left: 0 !important; }
-  /* Three tabs must fit a phone: smaller, numbers hidden, and wrap if still too wide. */
-  div[role="tablist"] { flex-wrap: wrap !important; }
-  button[role="tab"] { flex: 1 1 auto; padding: 9px 10px !important; font-size: 0.85rem !important; }
-  button[role="tab"]::before { display: none; }
-  /* Gradio measures a hidden copy of the tabs to decide which ones overflow into a
-     "more" menu; size that copy like the real tabs so all three stay visible. */
-  .tab-container.visually-hidden button { padding: 9px 10px !important; font-size: 0.85rem !important; }
-}
-
-/* Gradio styles text inside HTML blocks (colours, heading sizes, link padding),
-   so the rules below that must win are marked !important. */
-.html-container { padding: 0 !important; }
+/* ---------- Intros above each card. */
+.ss-intro p { margin: 0 0 10px; color: var(--ss-muted); }
+.ss-intro strong, .ss-intro .ss-hl-good, .ss-intro .ss-hl-bad, .ss-intro .ss-hl-warn { color: var(--ss-fg); }
+.ss-intro .ss-fine { color: var(--ss-faint); font-size: .85rem; font-style: italic; }
 .ss-intro a, .ss-tile a, .ss-note a { padding: 0 !important; margin: 0 !important; }
-
-/* Text that needs attention: coloured words, callouts, key chips. */
-/* Colour is kept for what needs action: verdicts, scan results, red flags, rule
-   number 1 and the danger card. Marked words elsewhere are just bold. */
 .ss-hl-good, .ss-hl-bad, .ss-hl-warn { font-weight: 600; }
-.ss-intro p { margin: 0 0 10px; color: var(--ss-fg); }
-.ss-intro .ss-fine { color: var(--ss-muted); font-size: 0.85rem; font-style: italic; }
+
+/* ---------- The two-pane card: a 1px-gap grid, the gaps are the lines. */
+.ss-card { border: 1px solid var(--ss-line) !important; background: var(--ss-line) !important; gap: 1px !important;
+  flex-wrap: wrap; }
+.ss-pane { padding: 24px !important; gap: 14px !important; background: var(--ss-bg) !important;
+  justify-content: flex-start !important; }
+.ss-card > .ss-pane + .ss-pane { background: var(--ss-sunken) !important; }
+.ss-pane > * { flex: 0 0 auto !important; }
+/* Buttons: mono, uppercase. Primary is a solid block; the others invert on hover. */
+.ss-pane button.lg, #ss-footer button { font-family: var(--font-mono) !important; text-transform: uppercase;
+  letter-spacing: .12em; font-size: .75rem !important; font-weight: 700 !important; min-height: 48px; }
+button.primary { transition: opacity .15s !important; }
+button.primary:hover { opacity: .8; }
+button.secondary { border: 1px solid var(--ss-line-strong) !important;
+  transition: background-color .12s linear, color .12s linear !important; }
+button.secondary:hover { background: var(--ss-invert-bg) !important; color: var(--ss-invert-fg) !important; }
+
+/* ---------- Callouts, key chips, counters. */
+.ss-callout { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-line-strong); background: var(--ss-raised);
+  padding: 10px 14px; margin: 0 0 10px; color: var(--ss-fg); }
 .ss-c-good, .ss-c-bad, .ss-c-info { --ss-c: var(--ss-fg); }
 .ss-c-warn { --ss-c: var(--ss-warn); }
-.ss-callout { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-fg); background: var(--ss-hover);
-  padding: 10px 14px; margin: 0 0 10px; color: var(--ss-fg); }
-.ss-kicker { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.1em;
-  text-transform: uppercase; color: var(--ss-muted) !important; margin-bottom: 4px; }
+.ss-kicker { font-family: var(--font-mono); font-size: .6875rem; font-weight: 500; letter-spacing: .15em;
+  text-transform: uppercase; color: var(--ss-muted) !important; margin-bottom: 6px; }
 .ss-hero .ss-kicker, .ss-tile.ss-c-warn .ss-kicker { color: var(--ss-c) !important; }
-code.ss-key { font-family: var(--font-mono); font-size: 0.85em; font-weight: 600; padding: 1px 6px;
-  border: 1px solid var(--ss-fg); background: var(--ss-bg); color: var(--ss-fg); white-space: nowrap; }
-.ss-said { font-family: var(--font-mono); font-size: 0.82rem; color: var(--ss-muted); margin: 4px 0 0; }
+code.ss-key { font-family: var(--font-mono); font-size: .85em; font-weight: 600; padding: 1px 6px;
+  border: 1px solid var(--ss-line-strong); background: var(--ss-raised); color: var(--ss-fg); white-space: nowrap; }
+.ss-said { font-family: var(--font-mono); font-size: .8rem; color: var(--ss-muted); margin: 4px 0 0; }
 .ss-said strong { color: var(--ss-fg); }
-
-/* Card counter */
 .ss-progress { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-.ss-progress span { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em;
+.ss-progress span { font-family: var(--font-mono); font-size: .6875rem; font-weight: 500; letter-spacing: .15em;
   text-transform: uppercase; white-space: nowrap; color: var(--ss-fg); }
-.ss-progress-bar { flex: 1; height: 3px; background: var(--ss-line); }
-.ss-progress-bar div { height: 100%; background: var(--ss-fg); transition: width 0.3s ease; }
-.ss-final { font-size: 1.6rem !important; letter-spacing: -0.02em; margin: 0 0 8px !important; }
+.ss-progress-bar { flex: 1; height: 1px; background: var(--ss-line-strong); }
+.ss-progress-bar div { height: 100%; background: var(--ss-fg); transition: width .3s ease; }
+.ss-final { font-family: "Archivo", var(--font), sans-serif !important; font-size: 2rem !important; font-weight: 620 !important;
+  letter-spacing: -0.03em; margin: 0 0 8px !important; }
+.ss-score { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--ss-line); border: 1px solid var(--ss-line); }
+.ss-score div { padding: 10px 14px; display: flex; justify-content: space-between; align-items: baseline; background: var(--ss-bg); }
+.ss-score span { font-family: var(--font-mono); font-size: .6875rem; letter-spacing: .15em; text-transform: uppercase;
+  color: var(--ss-muted); }
+.ss-score b { font-family: var(--font-mono); font-size: 1.1rem; }
+.ss-score-big div { flex-direction: column; gap: 4px; padding: 16px; }
+.ss-score-big b { font-family: "Archivo", var(--font), sans-serif; font-size: 2.6rem; font-weight: 620; line-height: 1; }
 
-/* Stay safe page */
-.ss-hero { border: 1px solid var(--ss-fg); border-left: 5px solid var(--ss-danger); background: var(--ss-danger-soft);
-  padding: 28px 30px; --ss-c: var(--ss-danger); }
-.ss-hero h2 { font-size: 2.1rem !important; font-weight: 700 !important; letter-spacing: -0.03em; line-height: 1.15 !important;
-  margin: 6px 0 10px !important; color: var(--ss-fg) !important; }
+/* ---------- Stay safe page. */
+.ss-safe { padding-top: 4px; }
+.ss-hero { border: 1px solid var(--ss-line); border-left: 4px solid var(--ss-danger); background: var(--ss-danger-soft);
+  padding: 32px; --ss-c: var(--ss-danger); }
+.ss-hero h2 { font-family: "Archivo", var(--font), sans-serif !important; font-size: 2.4rem !important; font-weight: 620 !important;
+  letter-spacing: -0.035em; line-height: 1.05 !important; margin: 4px 0 12px !important; color: var(--ss-fg) !important; }
 .ss-hero p { font-size: 1.05rem; max-width: 760px; margin: 0; color: var(--ss-fg); }
 .ss-hero strong { color: var(--ss-danger) !important; }
-.ss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.ss-tile { border: 1px solid var(--ss-line); border-top: 3px solid var(--ss-c, var(--ss-fg)); padding: 18px 20px;
-  background: var(--ss-bg); color: var(--ss-fg); }
-.ss-tile h3 { margin: 4px 0 8px !important; font-size: 1.1rem !important; font-weight: 700 !important; letter-spacing: -0.01em; }
-.ss-tile p { margin: 0 0 8px; }
+.ss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--ss-line);
+  border: 1px solid var(--ss-line); margin-top: 20px; }
+.ss-tile { position: relative; padding: 22px 24px; background: var(--ss-bg); color: var(--ss-fg); }
+/* A bar grows along the top on hover; the danger card keeps its amber bar. */
+.ss-tile::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ss-c, var(--ss-fg));
+  transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ss-ease); }
+.ss-tile:hover::before, .ss-tile.ss-c-warn::before { transform: scaleX(1); }
+.ss-tile h3 { margin: 2px 0 8px !important; font-size: 1.12rem !important; font-weight: 650 !important; letter-spacing: -0.01em; }
+.ss-tile p { margin: 0 0 8px; color: var(--ss-muted); }
+.ss-tile p strong { color: var(--ss-fg); }
 
-@media (max-width: 900px) {
-  .ss-grid { grid-template-columns: 1fr; }
-  .ss-hero { padding: 20px; }
-  .ss-hero h2 { font-size: 1.55rem !important; }
-}
+/* ---------- Footer. */
+#ss-footer { border-top: 1px solid var(--ss-line); padding: 20px var(--ss-pad) 28px !important; gap: 0 !important; }
+#ss-footer, #ss-footer p { font-size: .85rem; color: var(--ss-muted) !important; }
 
-/* Verdict panels (check result and challenge reveal). */
+/* ---------- Verdict panels (check result and challenge reveal). */
 .ss-verdict { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-v); background: var(--ss-v-soft);
   padding: 16px 18px; }
 .ss-bad { --ss-v: var(--ss-danger); --ss-v-soft: var(--ss-danger-soft); }
@@ -1068,34 +1254,24 @@ code.ss-key { font-family: var(--font-mono); font-size: 0.85em; font-weight: 600
 .ss-warn { --ss-v: var(--ss-warn); --ss-v-soft: var(--ss-warn-soft); }
 .ss-verdict-head { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 700;
   letter-spacing: -0.01em; color: var(--ss-fg); margin-bottom: 8px; }
-.ss-status { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em;
+.ss-status { font-family: var(--font-mono); font-size: .6875rem; font-weight: 600; letter-spacing: .12em;
   padding: 2px 7px; color: var(--ss-bg); background: var(--ss-v); }
-.ss-note { color: var(--ss-muted); margin: 6px 0; font-size: 0.9rem; }
+.ss-note { color: var(--ss-muted); margin: 6px 0; font-size: .9rem; }
 .ss-reasons { margin: 4px 0 8px; padding-left: 18px; }
 .ss-reasons li { margin: 3px 0; }
 .ss-rows { border-top: 1px solid var(--ss-line); border-bottom: 1px solid var(--ss-line); margin: 10px 0; }
-.ss-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 0.92rem; }
+.ss-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: .92rem; }
 .ss-row + .ss-row { border-top: 1px solid var(--ss-line); }
-.ss-row span { color: var(--ss-muted); font-family: var(--font-mono); font-size: 0.8rem; letter-spacing: 0.03em; }
+.ss-row span { color: var(--ss-muted); font-family: var(--font-mono); font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; }
 .ss-row .ss-yes { color: var(--ss-accent); }
 .ss-row .ss-no { color: var(--ss-danger); }
 .ss-explain { margin: 10px 0 0; padding-left: 12px; border-left: 2px solid var(--ss-line); color: var(--ss-fg); }
+#game-scanner, #game-reveal, #check-scanner, #check-result { scroll-margin-top: 110px; }
 
-/* Score counters. */
-.ss-score { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ss-fg); }
-.ss-score div { padding: 10px 14px; display: flex; justify-content: space-between; align-items: baseline; }
-.ss-score div + div { border-left: 1px solid var(--ss-fg); }
-.ss-score span { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--ss-muted); }
-.ss-score b { font-family: var(--font-mono); font-size: 1.1rem; }
-.ss-score-big div { flex-direction: column; gap: 4px; padding: 16px; }
-.ss-score-big b { font-size: 2.2rem; line-height: 1; }
-
-/* The scan panel: a black terminal with a green line sweeping over the message. */
+/* ---------- The scan panel: a black terminal with a green line sweeping over the message. */
 .ss-scan { background: #000; color: #fff; border: 1px solid #000; padding: 16px;
   font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
 .dark .ss-scan { border-color: #2a2a2a; background: #050505; }
-/* Gradio styles text inside HTML blocks, so the colours are forced here. */
 .ss-scan .ss-head, .ss-scan .ss-head span, .ss-scan .ss-log, .ss-scan .ss-log div { color: #e5e5e5 !important; }
 .ss-scan .ss-head span:first-child { color: #34d399 !important; }
 .ss-scan .ss-head span:last-child { color: #737373 !important; }
@@ -1119,25 +1295,140 @@ code.ss-key { font-family: var(--font-mono); font-size: 0.85em; font-weight: 600
 @keyframes ss-sweep { from { top: 0; } to { top: calc(100% - 2px); } }
 @keyframes ss-blink { 50% { opacity: 0; } }
 
-/* Red flags highlighted in the message (both tabs). */
+/* ---------- Red flags highlighted in the message (both tabs). */
 .ss-marked { border: 1px solid var(--ss-line); padding: 14px; background: var(--ss-bg); }
-.ss-marked-title { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase;
+.ss-marked-title { font-family: var(--font-mono); font-size: .6875rem; letter-spacing: .15em; text-transform: uppercase;
   color: var(--ss-muted); margin-bottom: 8px; }
 .ss-marked-text { white-space: pre-wrap; word-break: break-word; line-height: 1.9; color: var(--ss-fg); }
 .ss-marked mark { background: var(--ss-danger-soft); color: inherit; border-bottom: 2px solid var(--ss-danger);
   padding: 1px 2px; }
 .ss-marked .ss-tag { display: inline-block; margin-left: 4px; padding: 0 6px; background: var(--ss-danger);
-  color: var(--ss-bg) !important; font-family: var(--font-mono); font-size: 0.68rem; line-height: 1.6;
+  color: var(--ss-bg) !important; font-family: var(--font-mono); font-size: .68rem; line-height: 1.6;
   vertical-align: middle; }
 
-@media (prefers-reduced-motion: reduce) { .ss-laser, .ss-cursor, .ss-dot { animation: none; } }
+/* ---------- Snow in the side gutters. */
+#ss-snow-host { position: fixed !important; inset: 0; pointer-events: none; z-index: 0; margin: 0 !important; }
+.ss-snow { position: fixed; inset: 3rem 0 0 0; pointer-events: none; color: var(--ss-faint); }
+.ss-snow-side { position: absolute; top: 0; bottom: 0; width: max(1rem, (100% - 1280px) / 2); overflow: hidden; }
+.ss-snow-left { left: 0; }
+.ss-snow-right { right: 0; }
+.ss-flake { position: absolute; top: -6px; width: var(--size); height: var(--size); border-radius: 50%;
+  background: currentColor; animation: ss-fall var(--duration) var(--delay) linear infinite; }
+@keyframes ss-fall { 100% { transform: translate3d(var(--drift), calc(100dvh + 6px), 0); } }
+
+/* ---------- Reveal: blurred, a little low and transparent, then sharp. Classes are
+   added by the script in HEAD, so without JavaScript everything simply shows. */
+.ss-reveal.ss-pre { opacity: 0; transform: translateY(28px); filter: blur(8px); }
+.ss-reveal.ss-pre.ss-in { opacity: 1; transform: none; filter: none;
+  transition: opacity .9s var(--ss-ease), transform .9s var(--ss-ease), filter .9s var(--ss-ease);
+  transition-delay: var(--ss-delay, 0s); }
+.ss-hud.ss-pre .ss-rule { transform: scaleX(0); }
+.ss-hud.ss-pre .ss-hud-bar { opacity: 0; transform: translateY(28px); filter: blur(8px); }
+.ss-hud.ss-pre .ss-tick { transform: scale(0); opacity: 0; }
+.ss-hud.ss-pre.ss-in .ss-rule { transform: none; transition: transform .7s cubic-bezier(0.25, 0.46, 0.45, 0.94); }
+.ss-hud.ss-pre.ss-in .ss-hud-bar { opacity: 1; transform: none; filter: none;
+  transition: opacity .9s var(--ss-ease) .15s, transform .9s var(--ss-ease) .15s, filter .9s var(--ss-ease) .15s; }
+.ss-hud.ss-pre.ss-in .ss-tick { transform: none; opacity: 1; transition: transform .35s var(--ss-ease) .35s, opacity .35s var(--ss-ease) .35s; }
+.ss-hud.ss-pre.ss-in .ss-tick-r { transition-delay: .41s; }
+
+/* ---------- Phones. */
+@media (max-width: 900px) {
+  :root { --ss-pad: 16px; }
+  .ss-top { padding: 40px var(--ss-pad) 32px; }
+  .ss-brand { padding: 0 var(--ss-pad); }
+  .ss-nav-cell, #ss-lang label { padding: 0 12px !important; }
+  a.ss-cta { padding: 0 12px; letter-spacing: .08em; }
+  .ss-hud-tag { display: none; }
+  .ss-pane { padding: 16px !important; }
+  .ss-grid { grid-template-columns: 1fr; }
+  .ss-hero { padding: 20px; }
+  .ss-hero h2 { font-size: 1.7rem !important; }
+  div[role="tablist"] { flex-wrap: nowrap !important; }
+  button[role="tab"] { flex: 1 1 auto; padding: 0 10px !important; letter-spacing: .08em; }
+  button[role="tab"]::before { display: none; }
+  /* Gradio measures a hidden copy of the tabs to decide which ones overflow into a
+     "more" menu; size that copy like the real tabs so all three stay visible. */
+  .tab-container.visually-hidden button { padding: 0 10px !important; letter-spacing: .08em !important;
+    font-family: var(--font-mono) !important; font-size: .6875rem !important; text-transform: uppercase; }
+}
+@media (max-width: 480px) {
+  a.ss-cta { font-size: .6rem; }
+  .ss-brand .hud-label { letter-spacing: .08em; }
+}
+/* Phones have no empty gutters: the dots would sit on the content, so no snow there. */
+@media (max-width: 900px) { .ss-snow { display: none; } }
+
+/* ---------- Reduced motion: no snow, no marquee, no reveals, no laser. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { scroll-behavior: auto !important; transition-duration: .01ms !important;
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .ss-snow { display: none; }
+  .ss-marquee-track { animation: none; }
+}
+"""
+
+# Reveal on scroll (IntersectionObserver + CSS, no animation library) and the
+# theme toggle. Both are per-visitor conveniences; storage access is guarded.
+SCRIPT = """
+(() => {
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduce && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const el = entry.target;
+        io.unobserve(el);
+        // Items in a grid arrive left to right: delay by horizontal position, at most 0.18s.
+        const group = el.parentElement && el.parentElement.closest('.ss-grid');
+        if (group) {
+          const g = group.getBoundingClientRect(), r = el.getBoundingClientRect();
+          if (g.width > 0) el.style.setProperty('--ss-delay', ((r.left - g.left) / g.width * 0.18).toFixed(3) + 's');
+        }
+        el.classList.add('ss-in');
+      }
+    }, { rootMargin: '0px 0px -12% 0px' });
+    const prime = (el) => {
+      if (el.dataset.ssPrimed) return;
+      el.dataset.ssPrimed = '1';
+      el.classList.add('ss-pre');
+      io.observe(el);
+    };
+    const scan = () => document.querySelectorAll('.ss-reveal, .ss-hud, .ss-tile, .ss-hero').forEach((el) => {
+      if (el.classList.contains('ss-tile') || el.classList.contains('ss-hero')) el.classList.add('ss-reveal');
+      prime(el);
+    });
+    new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', scan);
+  }
+
+  // Theme toggle: cross-fade the colour tokens, remember the choice.
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('[data-ss-theme]')) return;
+    const body = document.body;
+    body.classList.add('ss-theme-anim');
+    body.classList.toggle('dark');
+    try { localStorage.setItem('ss-theme', body.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
+    setTimeout(() => body.classList.remove('ss-theme-anim'), 420);
+  });
+  window.addEventListener('load', () => {
+    if (location.search.includes('__theme=')) return;
+    let saved = null;
+    try { saved = localStorage.getItem('ss-theme'); } catch (e) {}
+    if (saved) setTimeout(() => document.body.classList.toggle('dark', saved === 'dark'), 60);
+  });
+})();
 """
 
 
 # Loaded through <head> rather than css=: Gradio rewrites css= rules to sit
 # inside its content area, which breaks the rules for the page itself and the
 # phone layout.
-HEAD = f"<style>{CSS}</style>"
+HEAD = (
+    '<link rel="preconnect" href="https://fonts.googleapis.com">'
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500..700&display=swap">'
+    f"<style>{CSS}</style><script>{SCRIPT}</script>"
+)
 
 
 if __name__ == "__main__":

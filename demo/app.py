@@ -19,6 +19,7 @@ challenge messages are made up (see challenge.py).
 
 import html
 import random
+import re
 import sys
 import time
 from pathlib import Path
@@ -50,12 +51,15 @@ TEXT = {
         # Challenge tab
         "tab_game": "Real or fake?",
         "game_intro": (
-            "Read each message and decide: is it a **real** MTN or Orange message, or a **fake** "
-            "sent by a scammer? Then see if ScamShield did better than you.\n\n"
-            "Some cards are pop-ups on your phone: decide whether you would enter your PIN.\n\n"
-            "*All messages are made up, with invented names and numbers, but they copy real formats "
-            "and real scam tricks.*"
+            "Read each message and decide: is it a [[good:real]] MTN or Orange message, or a [[bad:fake]] "
+            "sent by a scammer? Then see if ScamShield did better than you."
         ),
+        "game_popups": "Some cards are [[warn:PIN pop-ups]] on your phone: decide whether you would enter your PIN.",
+        "game_fine": (
+            "All messages are made up, with invented names and numbers, but they copy real formats "
+            "and real scam tricks."
+        ),
+        "story_label": "What just happened",
         "progress": "Message {n} of {total}",
         "you_said": "You said: {guess}. ScamShield is checking...",
         "idle_game": "Make your guess. ScamShield scans the message after you.",
@@ -75,7 +79,7 @@ TEXT = {
         "model_said_real": "Said real (no red flags)",
         "you": "You",
         "red_flags": "Red flags ScamShield found",
-        "final": "## Final score",
+        "final": "Final score",
         "final_note": (
             "ScamShield v1 uses simple rules written from about 90 real messages. It catches the "
             "scam tricks it knows, and misses the ones it doesn't. Every new scam message people "
@@ -83,7 +87,11 @@ TEXT = {
         ),
         # Check tab
         "tab_check": "Check a message",
-        "check_intro": "Paste a suspicious SMS or WhatsApp message to check it for common scam red flags.",
+        "check_intro": (
+            "Paste a suspicious SMS or WhatsApp message. ScamShield tells you if it's [[bad:likely a scam]], "
+            "if it [[warn:takes money from you]], if it's in an [[warn:unknown format]], or if it looks "
+            "[[good:clear]]."
+        ),
         "label": "Message",
         "placeholder": "Paste the message here",
         "button": "Check",
@@ -110,20 +118,35 @@ TEXT = {
         "highlight_label": "Where the red flags are",
         "highlight_takes": "What takes your money",
         # Footer
-        "tips": (
-            "**Stay safe**\n"
-            "- **Never enter your PIN to receive money.** Receiving is automatic: a PIN always sends money out.\n"
-            "- A PIN pop-up you didn't start means someone is trying to take your money. Read it "
-            "(what, how much, to whom?) and reject it.\n"
-            "- Not sure if someone is trying to take money? On MTN, dial *126#: a waiting withdrawal "
-            "shows up first as a pop-up (reply 0 to reject it); if you see the normal menu, nothing is "
-            "waiting. On Orange, dial #150*50#: it lists waiting requests (choose Refuser) or says there "
-            "is no pending transaction.\n"
-            "- Never share your PIN or a code you receive, with anyone.\n"
-            "- MTN and Orange never contact you from a personal number.\n"
-            "- To see if money really arrived, check your balance yourself (*126# on MTN, #150# on Orange). "
-            "If a PIN pop-up appears first, reject it."
+        # Stay safe tab. Tiles: (colour, label, title, text, extra); extra "reject" adds REJECT_STEPS.
+        "tab_safe": "Stay safe",
+        "safe_kicker": "Rule number 1",
+        "safe_title": "Never enter your PIN to receive money.",
+        "safe_body": (
+            "Receiving money is automatic. A PIN always sends money **out** of your account. If anyone "
+            "asks you to enter your PIN \"to receive\" or \"to validate\" money, it's a scam."
         ),
+        "safe_tiles": [
+            ("warn", "Danger", "A PIN pop-up you didn't start?",
+             "Someone is trying to take your money. Read it before anything: **what, how much, to whom?** "
+             "Then reject it.", "reject"),
+            ("good", "Check", "Is something waiting to take your money?",
+             "**MTN:** dial *126#. A waiting withdrawal shows up first, as a pop-up: reply `0` to reject it. "
+             "If you see the normal menu (check balance, send money...), nothing is waiting.\n\n"
+             "**Orange:** dial #150*50#. It lists waiting requests (choose **Refuser**) or says there is no "
+             "pending transaction.", None),
+            ("info", "Check", "Did the money really arrive?",
+             "Don't trust the SMS: anyone can type one. Check your balance yourself: *126# on MTN, #150# "
+             "on Orange. If a PIN pop-up appears first, reject it.", None),
+            ("bad", "Never", "Never share your PIN or a code",
+             "Not with a caller, an \"agent\", a friend or family. MTN and Orange never ask for it.", None),
+            ("bad", "Never", "MTN and Orange never use personal numbers",
+             "Real messages come from official senders. A call or SMS from a personal number that claims "
+             "to be MTN or Orange is a scam.", None),
+            ("good", "Help", "Got a scam message?",
+             f"[Share it anonymously]({COLLECTOR_URL}) to help teach ScamShield. No name or number needed.",
+             None),
+        ],
         "about": (
             "Version 1 uses hand-written rules built from about 90 real messages. It can miss scams. "
             "Not affiliated with MTN or Orange. Messages you check are not stored.\n\n"
@@ -138,12 +161,18 @@ TEXT = {
         ),
         "tab_game": "Vrai ou faux ?",
         "game_intro": (
-            "Lisez chaque message et décidez : est-ce un **vrai** message MTN ou Orange, ou un **faux** "
-            "envoyé par un escroc ? Puis voyez si ScamShield a fait mieux que vous.\n\n"
-            "Certaines cartes sont des fenêtres sur votre téléphone : décidez si vous taperiez votre PIN.\n\n"
-            "*Tous les messages sont inventés, avec de faux noms et numéros, mais ils copient de vrais "
-            "formats et de vraies techniques d'arnaque.*"
+            "Lisez chaque message et décidez : est-ce un [[good:vrai]] message MTN ou Orange, ou un "
+            "[[bad:faux]] envoyé par un escroc ? Puis voyez si ScamShield a fait mieux que vous."
         ),
+        "game_popups": (
+            "Certaines cartes sont des [[warn:demandes de PIN]] sur votre téléphone : décidez si vous "
+            "taperiez votre PIN."
+        ),
+        "game_fine": (
+            "Tous les messages sont inventés, avec de faux noms et numéros, mais ils copient de vrais "
+            "formats et de vraies techniques d'arnaque."
+        ),
+        "story_label": "Ce qui vient de se passer",
         "progress": "Message {n} sur {total}",
         "you_said": "Votre réponse : {guess}. ScamShield vérifie...",
         "idle_game": "Faites votre choix. ScamShield analyse le message après vous.",
@@ -163,16 +192,17 @@ TEXT = {
         "model_said_real": "A dit vrai (aucun signe d'alerte)",
         "you": "Vous",
         "red_flags": "Signes d'alerte trouvés par ScamShield",
-        "final": "## Score final",
+        "final": "Score final",
         "final_note": (
             "ScamShield v1 utilise des règles simples écrites à partir d'environ 90 vrais messages. Il "
             "repère les arnaques qu'il connaît et manque les autres. Chaque nouveau message d'arnaque "
             f"partagé l'aide à apprendre : [partagez-en un anonymement]({COLLECTOR_URL})."
         ),
-        "tab_check": "Vérifier un message",
+        "tab_check": "Vérifier",
         "check_intro": (
-            "Collez un SMS ou un message WhatsApp suspect pour y chercher les signes d'arnaque "
-            "les plus courants."
+            "Collez un SMS ou un message WhatsApp suspect. ScamShield vous dit s'il s'agit [[bad:probablement "
+            "d'une arnaque]], s'il [[warn:retire de l'argent]], s'il est dans un [[warn:format inconnu]], "
+            "ou s'il semble [[good:sans danger]]."
         ),
         "label": "Message",
         "placeholder": "Collez le message ici",
@@ -202,21 +232,36 @@ TEXT = {
         "status": {"scam": "ALERTE", "takes_money": "ATTENTION", "unknown_format": "INCERTAIN", "clean": "OK"},
         "highlight_label": "Où sont les signes d'alerte",
         "highlight_takes": "Ce qui retire votre argent",
-        "tips": (
-            "**Restez prudent**\n"
-            "- **Ne tapez jamais votre PIN pour recevoir de l'argent.** La réception est automatique : "
-            "un PIN fait toujours sortir de l'argent.\n"
-            "- Une demande de PIN que vous n'avez pas lancée, c'est quelqu'un qui essaie de prendre votre "
-            "argent. Lisez-la (quoi, combien, pour qui ?) et refusez.\n"
-            "- Un doute ? Chez MTN, composez *126# : un retrait en attente apparaît d'abord dans une "
-            "fenêtre (répondez 0 pour le refuser) ; si vous voyez le menu habituel, rien n'attend. Chez "
-            "Orange, composez #150*50# : il affiche les demandes en attente (choisissez Refuser) ou "
-            "indique qu'aucune transaction n'est en attente.\n"
-            "- Ne partagez jamais votre code PIN ni un code reçu, avec personne.\n"
-            "- MTN et Orange ne vous contactent jamais depuis un numéro personnel.\n"
-            "- Pour savoir si de l'argent est vraiment arrivé, vérifiez votre solde vous-même (*126# chez "
-            "MTN, #150# chez Orange). Si une demande de PIN apparaît d'abord, refusez-la."
+        "tab_safe": "Conseils",
+        "safe_kicker": "Règle numéro 1",
+        "safe_title": "Ne tapez jamais votre PIN pour recevoir de l'argent.",
+        "safe_body": (
+            "Recevoir de l'argent est automatique. Un PIN fait toujours **sortir** de l'argent de votre "
+            "compte. Si quelqu'un vous demande de taper votre PIN « pour recevoir » ou « pour valider » "
+            "de l'argent, c'est une arnaque."
         ),
+        "safe_tiles": [
+            ("warn", "Danger", "Une demande de PIN que vous n'avez pas lancée ?",
+             "Quelqu'un essaie de prendre votre argent. Lisez-la avant tout : **quoi, combien, pour qui ?** "
+             "Puis refusez-la.", "reject"),
+            ("good", "Vérifier", "Quelque chose attend-il de prendre votre argent ?",
+             "**MTN :** composez *126#. Un retrait en attente apparaît d'abord, dans une fenêtre : répondez "
+             "`0` pour le refuser. Si vous voyez le menu habituel (solde, transfert...), rien n'attend.\n\n"
+             "**Orange :** composez #150*50#. Il affiche les demandes en attente (choisissez **Refuser**) ou "
+             "indique qu'aucune transaction n'est en attente.", None),
+            ("info", "Vérifier", "L'argent est-il vraiment arrivé ?",
+             "Ne vous fiez pas au SMS : n'importe qui peut en écrire un. Vérifiez votre solde vous-même : "
+             "*126# chez MTN, #150# chez Orange. Si une demande de PIN apparaît d'abord, refusez-la.", None),
+            ("bad", "Jamais", "Ne partagez jamais votre PIN ni un code",
+             "Ni avec un appelant, ni avec un « agent », ni avec un ami ou un proche. MTN et Orange ne le "
+             "demandent jamais.", None),
+            ("bad", "Jamais", "MTN et Orange n'utilisent jamais de numéro personnel",
+             "Les vrais messages viennent d'expéditeurs officiels. Un appel ou un SMS d'un numéro personnel "
+             "qui se dit MTN ou Orange est une arnaque.", None),
+            ("good", "Aide", "Vous avez reçu un message d'arnaque ?",
+             f"[Partagez-le anonymement]({COLLECTOR_URL}) pour aider ScamShield à apprendre. Ni nom ni "
+             "numéro nécessaire.", None),
+        ],
         "about": (
             "La version 1 utilise des règles écrites à la main à partir d'environ 90 vrais messages. "
             "Elle peut manquer des arnaques. Sans lien avec MTN ou Orange. Les messages vérifiés ne "
@@ -233,13 +278,13 @@ LANGUAGES = {"English": "en", "Français": "fr"}
 # Checked by the project owner on 2026-12-17: MTN rejects with 0; the Orange
 # steps (#150*50#, Refuser) are valid. Re-check if MTN or Orange change their menus.
 REJECT_STEPS = [
-    ("MTN: reply 0 on the pop-up to reject it, never your PIN.",
-     "MTN : répondez 0 sur la fenêtre pour la refuser, jamais votre PIN."),
-    ("Orange: tap Cancel, then dial #150*50# and choose Refuser, so the request is removed for good.",
-     "Orange : appuyez sur Annuler, puis composez #150*50# et choisissez Refuser, pour supprimer la "
-     "demande définitivement."),
-    ("Or in the Max it app: open Notifications and tap Refuser.",
-     "Ou dans l'application Max it : ouvrez Notifications et appuyez sur Refuser."),
+    ("**MTN:** reply `0` on the pop-up to reject it, never your PIN.",
+     "**MTN :** répondez `0` sur la fenêtre pour la refuser, jamais votre PIN."),
+    ("**Orange:** tap Cancel, then dial #150*50# and choose **Refuser**, so the request is removed for good.",
+     "**Orange :** appuyez sur Annuler, puis composez #150*50# et choisissez **Refuser**, pour supprimer "
+     "la demande définitivement."),
+    ("**Max it app:** open Notifications and tap **Refuser**.",
+     "**Application Max it :** ouvrez Notifications et appuyez sur **Refuser**."),
 ]
 
 # Short tags shown on the highlighted words, per rule: (English, French).
@@ -269,6 +314,71 @@ EXAMPLES = [
 ]
 
 
+def rich(text: str) -> str:
+    """A tiny markup for page text, turned into safe HTML:
+    **bold**, `key`, [label](https://link), and [[good:...]], [[bad:...]] or
+    [[warn:...]] for coloured words. USSD codes like *126# or #150*50# become
+    key chips on their own (in Markdown their asterisks turned into italics)."""
+    out = html.escape(text, quote=False)
+    out = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", out)
+    out = re.sub(r"\[\[(good|bad|warn):(.+?)\]\]", r'<span class="ss-hl-\1">\2</span>', out)
+    out = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2" target="_blank" rel="noopener">\1</a>', out)
+    out = re.sub(r"`([^`]+)`", r'<code class="ss-key">\1</code>', out)
+    out = re.sub(r"(?<![>\w])([*#]\d+(?:\*\d+)*#)", r'<code class="ss-key">\1</code>', out)
+    return out
+
+
+def paragraphs(text: str) -> str:
+    return "".join(f"<p>{rich(part)}</p>" for part in text.split("\n\n"))
+
+
+def intro_html(lang: str, tab: str) -> str:
+    """The lead text above a tab's card."""
+    t = TEXT[lang]
+    if tab == "check":
+        return f'<div class="ss-intro"><p>{rich(t["check_intro"])}</p></div>'
+    return (
+        f'<div class="ss-intro"><p>{rich(t["game_intro"])}</p>'
+        f'<div class="ss-callout ss-c-warn">{rich(t["game_popups"])}</div>'
+        f'<p class="ss-fine">{rich(t["game_fine"])}</p></div>'
+    )
+
+
+def safe_html(lang: str) -> str:
+    """The Stay safe page: rule number 1, then one tile per tip."""
+    t = TEXT[lang]
+    tiles = []
+    for colour, label, title, text, extra in t["safe_tiles"]:
+        body = paragraphs(text)
+        if extra == "reject":
+            body += reject_list(lang)
+        tiles.append(
+            f'<div class="ss-tile ss-c-{colour}"><div class="ss-kicker">{html.escape(label)}</div>'
+            f"<h3>{html.escape(title)}</h3>{body}</div>"
+        )
+    return (
+        '<div class="ss-safe"><div class="ss-hero">'
+        f'<div class="ss-kicker">{html.escape(t["safe_kicker"])}</div>'
+        f'<h2>{html.escape(t["safe_title"])}</h2>{paragraphs(t["safe_body"])}</div>'
+        f'<div class="ss-grid">{"".join(tiles)}</div></div>'
+    )
+
+
+def progress_html(t: dict, n: int, total: int, story: str = "", said: str = "") -> str:
+    """Card counter with a progress bar, the pop-up story, and the visitor's answer."""
+    percent = round(100 * (n - 1) / total)
+    out = (
+        f'<div class="ss-progress"><span>{html.escape(t["progress"].format(n=n, total=total))}</span>'
+        f'<div class="ss-progress-bar"><div style="width:{percent}%"></div></div></div>'
+    )
+    if story:
+        out += (f'<div class="ss-callout ss-c-warn"><div class="ss-kicker">{html.escape(t["story_label"])}</div>'
+                f"{rich(story)}</div>")
+    if said:
+        out += f'<p class="ss-said">{rich(said)}</p>'
+    return out
+
+
 def lang_code(language: str) -> str:
     return LANGUAGES.get(language, "en")
 
@@ -293,11 +403,15 @@ def reasons_list(assessment, lang: str) -> str:
     return f'<ul class="ss-reasons">{items}</ul>'
 
 
+def reject_list(lang: str) -> str:
+    index = 0 if lang == "en" else 1
+    items = "".join(f"<li>{rich(step[index])}</li>" for step in REJECT_STEPS)
+    return f'<ul class="ss-reasons">{items}</ul>'
+
+
 def reject_html(lang: str) -> str:
     """How to reject a PIN pop-up, per operator."""
-    index = 0 if lang == "en" else 1
-    items = "".join(f"<li>{html.escape(step[index])}</li>" for step in REJECT_STEPS)
-    return f'{note_html(TEXT[lang]["reject_title"])}<ul class="ss-reasons">{items}</ul>'
+    return note_html(TEXT[lang]["reject_title"]) + reject_list(lang)
 
 
 VERDICT_STYLE = {"scam": "ss-bad", "takes_money": "ss-warn", "unknown_format": "ss-warn", "clean": "ss-good"}
@@ -313,7 +427,7 @@ def verdict_html(kind: str, title: str, body: str, lang: str) -> str:
 
 
 def note_html(text: str) -> str:
-    return f'<p class="ss-note">{html.escape(text)}</p>'
+    return f'<p class="ss-note">{rich(text)}</p>'
 
 
 def score_html(t: dict, you: int, model: int, done: int, big: bool = False) -> str:
@@ -504,8 +618,7 @@ def model_flags(card) -> bool:
 
 
 def card_story(card, lang: str) -> str:
-    story = card.story_fr if lang == "fr" else card.story_en
-    return f"\n\n*{story}*" if story else ""
+    return card.story_fr if lang == "fr" else card.story_en
 
 
 def guess_labels(card, t: dict) -> tuple[str, str]:
@@ -521,7 +634,7 @@ def render_game(state: dict, language: str):
 
     if state["pos"] >= total:  # game over
         return (
-            f"{t['final']}\n\n{t['final_note']}",
+            f'<h2 class="ss-final">{html.escape(t["final"])}</h2>{note_html(t["final_note"])}',
             gr.update(visible=False),  # message
             gr.update(visible=False),  # real button
             gr.update(visible=False),  # fake button
@@ -533,7 +646,7 @@ def render_game(state: dict, language: str):
         )
 
     card = CARDS[state["order"][state["pos"]]]
-    progress = t["progress"].format(n=state["pos"] + 1, total=total)
+    progress = progress_html(t, state["pos"] + 1, total, card_story(card, lang))
     answered = state["guess"] is not None
     done = state["pos"] + (1 if answered else 0)
     score = score_html(t, state["you"], state["model"], done)
@@ -541,7 +654,7 @@ def render_game(state: dict, language: str):
     real_label, fake_label = guess_labels(card, t)
     if not answered:
         return (
-            f"### {progress}{card_story(card, lang)}",
+            progress,
             gr.update(value=card.text, visible=True),
             gr.update(value=real_label, visible=True),
             gr.update(value=fake_label, visible=True),
@@ -569,7 +682,7 @@ def render_game(state: dict, language: str):
     body += row("ScamShield", model_said, flagged == card.is_scam) + "</div>"
     if assessment.reasons:
         body += note_html(t["red_flags"]) + reasons_list(assessment, lang)
-    body += f'<p class="ss-explain">{html.escape(card.explain_fr if lang == "fr" else card.explain_en)}</p>'
+    body += f'<p class="ss-explain">{rich(card.explain_fr if lang == "fr" else card.explain_en)}</p>'
     if card.kind == "popup":
         body += reject_html(lang)
         title = t["popup_title"]
@@ -577,7 +690,7 @@ def render_game(state: dict, language: str):
         title = t["it_was_fake"] if card.is_scam else t["it_was_real"]
     reveal_html = verdict_html("scam" if card.is_scam else "clean", title, body, lang)
     return (
-        f"### {progress}{card_story(card, lang)}",
+        progress,
         gr.update(visible=False),  # swap the plain message for the highlighted one
         gr.update(visible=False),
         gr.update(visible=False),
@@ -597,9 +710,9 @@ def make_guess(says_fake: bool, state: dict, language: str):
     lang = lang_code(language)
     t = TEXT[lang]
     card = CARDS[state["order"][state["pos"]]]
-    progress = t["progress"].format(n=state["pos"] + 1, total=len(state["order"]))
     real_label, fake_label = guess_labels(card, t)
-    said = t["you_said"].format(guess=fake_label if says_fake else real_label)
+    said = t["you_said"].format(guess=f"**{fake_label if says_fake else real_label}**")
+    progress = progress_html(t, state["pos"] + 1, len(state["order"]), card_story(card, lang), said)
     # The score so far, without this card, so the scan doesn't give the answer away.
     score = score_html(t, state["you"], state["model"], state["pos"])
 
@@ -613,7 +726,7 @@ def make_guess(says_fake: bool, state: dict, language: str):
             break  # the reveal below shows the finished panel
         yield (
             state,
-            f"### {progress}{card_story(card, lang)}\n\n{said}",
+            progress,
             gr.update(visible=True),  # message
             hidden,  # real button
             hidden,  # fake button
@@ -656,16 +769,17 @@ def switch_language(language: str, state: dict):
     return (
         t["intro"],
         gr.update(label=t["tab_game"]),
-        t["game_intro"],
+        intro_html(lang, "game"),
         *render_game(state, language),
         gr.update(label=t["tab_check"]),
-        t["check_intro"],
+        intro_html(lang, "check"),
         gr.update(label=t["label"], placeholder=t["placeholder"]),
         gr.update(value=t["button"]),
         "",  # clear the previous check result, which is in the other language
         gr.update(value=None, visible=False),
         idle_panel(lang, t["idle_check"]),
-        t["tips"],
+        gr.update(label=t["tab_safe"]),
+        safe_html(lang),
         t["about"],
     )
 
@@ -752,10 +866,10 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
             )
 
     with gr.Tab(en["tab_game"]) as game_tab:
-        game_intro = gr.Markdown(en["game_intro"], elem_classes="ss-lead")
+        game_intro = gr.HTML(intro_html("en", "game"))
         with gr.Row(elem_classes="ss-card", equal_height=True):
             with gr.Column(elem_classes="ss-pane", min_width=420):
-                progress = gr.Markdown()
+                progress = gr.HTML()
                 card_text = gr.Textbox(show_label=False, lines=6, interactive=False)
                 card_marked = gr.HTML(visible=False)
                 with gr.Row():
@@ -768,7 +882,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                 reveal = gr.HTML(visible=False, elem_id="game-reveal")
 
     with gr.Tab(en["tab_check"]) as check_tab:
-        check_intro = gr.Markdown(en["check_intro"], elem_classes="ss-lead")
+        check_intro = gr.HTML(intro_html("en", "check"))
         with gr.Row(elem_classes="ss-card", equal_height=True):
             with gr.Column(elem_classes="ss-pane", min_width=420):
                 message = gr.Textbox(
@@ -781,11 +895,11 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
                 result = gr.HTML(elem_id="check-result")
                 marked = gr.HTML(visible=False)
 
-    with gr.Row(elem_id="ss-footer", equal_height=False):
-        with gr.Column(min_width=300):
-            tips = gr.Markdown(en["tips"])
-        with gr.Column(min_width=300):
-            about = gr.Markdown(en["about"])
+    with gr.Tab(en["tab_safe"]) as safe_tab:
+        safe_page = gr.HTML(safe_html("en"))
+
+    with gr.Row(elem_id="ss-footer"):
+        about = gr.Markdown(en["about"])
 
     game_view = [progress, card_text, real_button, fake_button, reveal, card_marked, next_button, score,
                  game_scanner]
@@ -804,7 +918,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False, fill_width=True) 
         switch_language,
         inputs=[language, state],
         outputs=[intro, game_tab, game_intro, *game_view, check_tab, check_intro, message, button,
-                 result, marked, scanner, tips, about],
+                 result, marked, scanner, safe_tab, safe_page, about],
     )
 
 
@@ -892,7 +1006,64 @@ button.secondary { border: 1px solid var(--ss-fg) !important; }
   #ss-header h1 { font-size: 1.9rem; }
   #ss-lang-col { align-items: flex-start; }
   #ss-lang { margin-left: 0 !important; }
-  button[role="tab"] { padding: 9px 12px !important; font-size: 0.88rem !important; }
+  /* Three tabs must fit a phone: smaller, numbers hidden, and wrap if still too wide. */
+  div[role="tablist"] { flex-wrap: wrap !important; }
+  button[role="tab"] { flex: 1 1 auto; padding: 9px 10px !important; font-size: 0.85rem !important; }
+  button[role="tab"]::before { display: none; }
+  /* Gradio measures a hidden copy of the tabs to decide which ones overflow into a
+     "more" menu; size that copy like the real tabs so all three stay visible. */
+  .tab-container.visually-hidden button { padding: 9px 10px !important; font-size: 0.85rem !important; }
+}
+
+/* Gradio styles text inside HTML blocks (colours, heading sizes, link padding),
+   so the rules below that must win are marked !important. */
+.html-container { padding: 0 !important; }
+.ss-intro a, .ss-tile a, .ss-note a { padding: 0 !important; margin: 0 !important; }
+
+/* Text that needs attention: coloured words, callouts, key chips. */
+.ss-hl-good { color: var(--ss-accent) !important; font-weight: 600; }
+.ss-hl-bad { color: var(--ss-danger) !important; font-weight: 600; }
+.ss-hl-warn { color: var(--ss-warn) !important; font-weight: 600; }
+.ss-intro p { margin: 0 0 10px; color: var(--ss-fg); }
+.ss-intro .ss-fine { color: var(--ss-muted); font-size: 0.85rem; font-style: italic; }
+.ss-c-good { --ss-c: var(--ss-accent); --ss-c-soft: var(--ss-accent-soft); }
+.ss-c-bad { --ss-c: var(--ss-danger); --ss-c-soft: var(--ss-danger-soft); }
+.ss-c-warn { --ss-c: var(--ss-warn); --ss-c-soft: var(--ss-warn-soft); }
+.ss-c-info { --ss-c: var(--ss-fg); --ss-c-soft: transparent; }
+.ss-callout { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-c); background: var(--ss-c-soft);
+  padding: 10px 14px; margin: 0 0 10px; color: var(--ss-fg); }
+.ss-kicker { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--ss-c, var(--ss-muted)) !important; margin-bottom: 4px; }
+code.ss-key { font-family: var(--font-mono); font-size: 0.85em; font-weight: 600; padding: 1px 6px;
+  border: 1px solid var(--ss-fg); background: var(--ss-bg); color: var(--ss-fg); white-space: nowrap; }
+.ss-said { font-family: var(--font-mono); font-size: 0.82rem; color: var(--ss-muted); margin: 4px 0 0; }
+.ss-said strong { color: var(--ss-fg); }
+
+/* Card counter */
+.ss-progress { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.ss-progress span { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em;
+  text-transform: uppercase; white-space: nowrap; color: var(--ss-fg); }
+.ss-progress-bar { flex: 1; height: 3px; background: var(--ss-line); }
+.ss-progress-bar div { height: 100%; background: var(--ss-accent); transition: width 0.3s ease; }
+.ss-final { font-size: 1.6rem !important; letter-spacing: -0.02em; margin: 0 0 8px !important; }
+
+/* Stay safe page */
+.ss-hero { border: 1px solid var(--ss-fg); border-left: 5px solid var(--ss-danger); background: var(--ss-danger-soft);
+  padding: 28px 30px; --ss-c: var(--ss-danger); }
+.ss-hero h2 { font-size: 2.1rem !important; font-weight: 700 !important; letter-spacing: -0.03em; line-height: 1.15 !important;
+  margin: 6px 0 10px !important; color: var(--ss-fg) !important; }
+.ss-hero p { font-size: 1.05rem; max-width: 760px; margin: 0; color: var(--ss-fg); }
+.ss-hero strong { color: var(--ss-danger) !important; }
+.ss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.ss-tile { border: 1px solid var(--ss-line); border-top: 3px solid var(--ss-c); padding: 18px 20px;
+  background: var(--ss-bg); color: var(--ss-fg); }
+.ss-tile h3 { margin: 4px 0 8px !important; font-size: 1.1rem !important; font-weight: 700 !important; letter-spacing: -0.01em; }
+.ss-tile p { margin: 0 0 8px; }
+.ss-tile.ss-c-warn { background: var(--ss-warn-soft); }
+@media (max-width: 900px) {
+  .ss-grid { grid-template-columns: 1fr; }
+  .ss-hero { padding: 20px; }
+  .ss-hero h2 { font-size: 1.55rem !important; }
 }
 
 /* Verdict panels (check result and challenge reveal). */

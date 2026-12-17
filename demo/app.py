@@ -51,6 +51,7 @@ TEXT = {
             "and real scam tricks.*"
         ),
         "progress": "Message {n} of {total}",
+        "you_said": "You said: {guess}. ScamShield is checking...",
         "real": "✅ Real",
         "fake": "🚩 Fake",
         "next": "Next message",
@@ -112,6 +113,7 @@ TEXT = {
             "formats et de vraies techniques d'arnaque.*"
         ),
         "progress": "Message {n} sur {total}",
+        "you_said": "Votre réponse : {guess}. ScamShield vérifie...",
         "real": "✅ Vrai",
         "fake": "🚩 Faux",
         "next": "Message suivant",
@@ -239,7 +241,8 @@ PREVIEW_CHARS = 400
 def scanner_html(message: str, lang: str, results: list[bool], finished: bool) -> str:
     """The scan panel: the message with a moving scan line, a progress bar and
     one log line per rule. `results` holds the rules checked so far (True =
-    red flag found)."""
+    red flag found). Once finished, the message is left out: the page shows it
+    below with the red flags marked."""
     words = SCAN_TEXT[lang]
     index = 0 if lang == "en" else 1
     percent = round(100 * len(results) / len(RULES))
@@ -263,10 +266,28 @@ def scanner_html(message: str, lang: str, results: list[bool], finished: bool) -
         f'<div class="ss-scan {state}">'
         f'<div class="ss-head"><span>SCAMSHIELD // {title}</span><span>{percent}%</span></div>'
         f'<div class="ss-bar"><div style="width:{percent}%"></div></div>'
-        f'<div class="ss-msg"><div class="ss-laser"></div>{html.escape(preview)}</div>'
-        f'<div class="ss-log">{"".join(lines)}</div>'
-        "</div>"
+        + ("" if finished else f'<div class="ss-msg"><div class="ss-laser"></div>{html.escape(preview)}</div>')
+        + f'<div class="ss-log">{"".join(lines)}</div>'
+        + "</div>"
     )
+
+
+def scan_frames(message: str, lang: str):
+    """The scan panel frame by frame, as (html, finished): one rule per step,
+    then the finished panel."""
+    anonymised = anonymise_phones(message)  # the rules see what check() gives them
+    results: list[bool] = []
+    for rule in RULES:
+        yield scanner_html(message, lang, results, False), False
+        time.sleep(STEP_SECONDS)
+        results.append(rule.check(anonymised))
+    yield scanner_html(message, lang, results, True), True
+
+
+def finished_scan(message: str, lang: str) -> str:
+    """The finished panel straight away, without the animation."""
+    anonymised = anonymise_phones(message)
+    return scanner_html(message, lang, [rule.check(anonymised) for rule in RULES], True)
 
 
 
@@ -292,14 +313,12 @@ def scan(message: str, language: str):
         yield (*run_check(message, language), gr.update(value="", visible=False))
         return
     message = message[:MAX_CHARS]
-    anonymised = anonymise_phones(message)  # the rules see what check() gives them
     hide = gr.update(value=None, visible=False)
-    results: list[bool] = []
-    for rule in RULES:
-        yield "", hide, gr.update(value=scanner_html(message, lang, results, False), visible=True)
-        time.sleep(STEP_SECONDS)
-        results.append(rule.check(anonymised))
-    yield (*run_check(message, language), gr.update(value=scanner_html(message, lang, results, True), visible=True))
+    for frame, finished in scan_frames(message, lang):
+        if finished:
+            yield (*run_check(message, language), gr.update(value=frame, visible=True))
+        else:
+            yield "", hide, gr.update(value=frame, visible=True)
 
 
 # --- Real or fake? -----------------------------------------------------------
@@ -333,6 +352,7 @@ def render_game(state: dict, language: str):
             gr.update(value=None, visible=False),  # highlighted message
             gr.update(value=t["again"], visible=True),  # next / again button
             "",  # score
+            gr.update(value="", visible=False),  # scan panel
         )
 
     card = CARDS[state["order"][state["pos"]]]
@@ -351,6 +371,7 @@ def render_game(state: dict, language: str):
             gr.update(value=None, visible=False),
             gr.update(visible=False),
             score,
+            gr.update(value="", visible=False),
         )
 
     verdict = check(card.text)
@@ -373,24 +394,52 @@ def render_game(state: dict, language: str):
         gr.update(value=marked_html(card.text, lang), visible=True),
         gr.update(value=t["next"], visible=True),
         score,
+        gr.update(value=finished_scan(card.text, lang), visible=True),
     )
 
 
 def make_guess(says_fake: bool, state: dict, language: str):
-    if state["guess"] is None and state["pos"] < len(state["order"]):
-        card = CARDS[state["order"][state["pos"]]]
-        state = {**state, "guess": says_fake}
-        state["you"] += says_fake == card.is_scam
-        state["model"] += check(card.text).is_scam == card.is_scam
-    return (state, *render_game(state, language))
+    """Record the guess, show ScamShield scanning the message, then reveal."""
+    if state["guess"] is not None or state["pos"] >= len(state["order"]):
+        yield (state, *render_game(state, language))  # already answered (double tap)
+        return
+    lang = lang_code(language)
+    t = TEXT[lang]
+    card = CARDS[state["order"][state["pos"]]]
+    progress = t["progress"].format(n=state["pos"] + 1, total=len(state["order"]))
+    said = t["you_said"].format(guess=t["fake"] if says_fake else t["real"])
+    # The score so far, without this card, so the scan doesn't give the answer away.
+    score = t["score"].format(you=state["you"], model=state["model"], done=state["pos"]) if state["pos"] else ""
+
+    state = {**state, "guess": says_fake}
+    state["you"] += says_fake == card.is_scam
+    state["model"] += check(card.text).is_scam == card.is_scam
+
+    hidden = gr.update(visible=False)
+    for frame, finished in scan_frames(card.text, lang):
+        if finished:
+            break  # the reveal below shows the finished panel
+        yield (
+            state,
+            f"### {progress}\n{said}",
+            hidden,  # message (the scan panel shows it)
+            hidden,  # real button
+            hidden,  # fake button
+            gr.update(value="", visible=False),  # reveal
+            gr.update(value=None, visible=False),  # highlighted message
+            hidden,  # next button
+            score,
+            gr.update(value=frame, visible=True),
+        )
+    yield (state, *render_game(state, language))
 
 
 def guess_real(state: dict, language: str):
-    return make_guess(False, state, language)
+    yield from make_guess(False, state, language)
 
 
 def guess_fake(state: dict, language: str):
-    return make_guess(True, state, language)
+    yield from make_guess(True, state, language)
 
 
 def next_card(state: dict, language: str):
@@ -441,6 +490,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False) as demo:
         with gr.Row():
             real_button = gr.Button(en["real"], size="lg")
             fake_button = gr.Button(en["fake"], variant="stop", size="lg")
+        game_scanner = gr.HTML(visible=False, elem_id="game-scanner")
         card_marked = gr.HTML(visible=False)
         reveal = gr.Markdown(visible=False)
         next_button = gr.Button(en["next"], variant="primary", visible=False)
@@ -458,10 +508,15 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False) as demo:
     tips = gr.Markdown(en["tips"])
     about = gr.Markdown(en["about"])
 
-    game_view = [progress, card_text, real_button, fake_button, reveal, card_marked, next_button, score]
+    game_view = [progress, card_text, real_button, fake_button, reveal, card_marked, next_button, score,
+                 game_scanner]
     demo.load(start, inputs=language, outputs=[state, *game_view])
-    real_button.click(guess_real, inputs=[state, language], outputs=[state, *game_view])
-    fake_button.click(guess_fake, inputs=[state, language], outputs=[state, *game_view])
+    # After the scan, scroll so the results start at the top of the screen.
+    scroll_to_scan = "() => document.getElementById('game-scanner').scrollIntoView({behavior: 'smooth'})"
+    for guess_button, guess in [(real_button, guess_real), (fake_button, guess_fake)]:
+        guess_button.click(
+            guess, inputs=[state, language], outputs=[state, *game_view], show_progress="hidden"
+        ).then(None, js=scroll_to_scan)
     next_button.click(next_card, inputs=[state, language], outputs=[state, *game_view])
 
     # The scan panel is the progress display, so Gradio's own loading overlay is hidden.

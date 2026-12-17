@@ -33,9 +33,10 @@ Run the tests (the dataset checks are skipped when `data/` is missing):
 `demo/app.py` is a small web app (Gradio), in English or French, with two tabs:
 
 - **Real or fake?**: a challenge mixing made-up real-format and scam messages
-  (`demo/challenge.py`). Visitors guess, then see what ScamShield said, with the
-  red flags highlighted. Both are scored.
-- **Check a message**: paste a message, get a verdict and the highlighted red flags.
+  (`demo/challenge.py`), including PIN pop-ups. Visitors guess, then see what
+  ScamShield said, with the red flags highlighted. Both are scored.
+- **Check a message**: paste a message and get one of four answers: likely scam,
+  "this takes money from you" (a PIN pop-up), unknown format, or no red flags.
 
 Messages are not stored.
 

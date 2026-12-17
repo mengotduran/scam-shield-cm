@@ -17,8 +17,10 @@ Privacy: messages are checked in memory and never stored or logged. The
 challenge messages are made up (see challenge.py).
 """
 
+import html
 import random
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,7 +30,8 @@ if not (HERE / "scamshield").exists():
 import gradio as gr  # noqa: E402
 
 from challenge import CARDS  # noqa: E402
-from scamshield import check, highlight  # noqa: E402
+from scamshield import RULES, check, highlight  # noqa: E402
+from scamshield.rules import anonymise_phones  # noqa: E402
 
 COLLECTOR_URL = "https://scamshield-collector.duranmengot801.workers.dev"
 MAX_CHARS = 5000
@@ -173,7 +176,6 @@ RULE_TAGS = {
     "unofficial_link": ("fake link", "faux lien"),
     "broken_receipt": ("fake receipt", "faux reçu"),
 }
-COLORS = {tag: "red" for tags in RULE_TAGS.values() for tag in tags}
 
 # Made-up examples for the check tab (fake names and numbers), one of each kind.
 EXAMPLES = [
@@ -191,10 +193,18 @@ def lang_code(language: str) -> str:
     return LANGUAGES.get(language, "en")
 
 
-def tagged(text: str, lang: str) -> list[tuple[str, str | None]]:
-    """The message split into pieces, red flags tagged in the chosen language."""
+def marked_html(text: str, lang: str, title: str = "") -> str:
+    """The message as HTML, each red flag marked in red with a short tag."""
     index = 0 if lang == "en" else 1
-    return [(piece, RULE_TAGS[name][index] if name else None) for piece, name in highlight(text)]
+    parts = []
+    for piece, name in highlight(text):
+        if name:
+            tag = html.escape(RULE_TAGS[name][index])
+            parts.append(f'<mark>{html.escape(piece)}</mark><span class="ss-tag">{tag}</span>')
+        else:
+            parts.append(html.escape(piece))
+    heading = f'<div class="ss-marked-title">{html.escape(title)}</div>' if title else ""
+    return f'<div class="ss-marked">{heading}<div class="ss-marked-text">{"".join(parts)}</div></div>'
 
 
 def reasons_list(verdict, lang: str) -> str:
@@ -202,6 +212,63 @@ def reasons_list(verdict, lang: str) -> str:
 
 
 # --- Check a message ---------------------------------------------------------
+# The check itself takes a millisecond. The scan animation runs the rules one
+# at a time and shows each real result as it comes, so what the visitor sees is
+# what ScamShield actually does, just slowed down enough to follow.
+
+STEP_SECONDS = 0.45
+
+# What each rule looks for, shown as a scan step: (English, French).
+SCAN_STEPS = {
+    "asks_to_send_back": ("Looking for 'send it back' requests", "Recherche de demandes de renvoi"),
+    "asks_for_secret": ("Looking for requests for a code or PIN", "Recherche de demandes de code ou PIN"),
+    "says_you_already_won": ("Looking for fake prizes", "Recherche de faux gains"),
+    "call_a_phone_number": ("Checking phone numbers", "Vérification des numéros"),
+    "unofficial_link": ("Checking links", "Vérification des liens"),
+    "broken_receipt": ("Comparing with the real MTN receipt format", "Comparaison avec le vrai reçu MTN"),
+}
+SCAN_TEXT = {
+    "en": {"scanning": "SCANNING", "done": "SCAN COMPLETE", "ok": "OK", "found": "FOUND",
+           "flags": "{n} RED FLAG(S)", "none": "NO RED FLAGS"},
+    "fr": {"scanning": "ANALYSE EN COURS", "done": "ANALYSE TERMINÉE", "ok": "OK", "found": "TROUVÉ",
+           "flags": "{n} SIGNE(S) D'ALERTE", "none": "AUCUN SIGNE D'ALERTE"},
+}
+PREVIEW_CHARS = 400
+
+
+def scanner_html(message: str, lang: str, results: list[bool], finished: bool) -> str:
+    """The scan panel: the message with a moving scan line, a progress bar and
+    one log line per rule. `results` holds the rules checked so far (True =
+    red flag found)."""
+    words = SCAN_TEXT[lang]
+    index = 0 if lang == "en" else 1
+    percent = round(100 * len(results) / len(RULES))
+    if finished:
+        found = sum(results)
+        title = f"{words['done']}: {words['flags'].format(n=found) if found else words['none']}"
+    else:
+        title = f"{words['scanning']}..."
+
+    lines = []
+    for rule, flagged in zip(RULES, results):
+        status = f'<b class="ss-bad">{words["found"]}</b>' if flagged else f'<b class="ss-ok">{words["ok"]}</b>'
+        lines.append(f"<div>&gt; {SCAN_STEPS[rule.name][index]} ... {status}</div>")
+    if not finished:
+        current = RULES[len(results)]
+        lines.append(f'<div>&gt; {SCAN_STEPS[current.name][index]} ...<span class="ss-cursor">_</span></div>')
+
+    preview = message if len(message) <= PREVIEW_CHARS else message[:PREVIEW_CHARS] + "..."
+    state = "ss-done" if finished else "ss-running"
+    return (
+        f'<div class="ss-scan {state}">'
+        f'<div class="ss-head"><span>SCAMSHIELD // {title}</span><span>{percent}%</span></div>'
+        f'<div class="ss-bar"><div style="width:{percent}%"></div></div>'
+        f'<div class="ss-msg"><div class="ss-laser"></div>{html.escape(preview)}</div>'
+        f'<div class="ss-log">{"".join(lines)}</div>'
+        "</div>"
+    )
+
+
 
 
 def run_check(message: str, language: str):
@@ -214,7 +281,25 @@ def run_check(message: str, language: str):
     if not verdict.is_scam:
         return t["clean"], gr.update(value=None, visible=False)
     result = f"{t['scam']}\n\n{reasons_list(verdict, lang)}"
-    return result, gr.update(value=tagged(message, lang), label=t["highlight_label"], visible=True)
+    return result, gr.update(value=marked_html(message, lang, t["highlight_label"]), visible=True)
+
+
+def scan(message: str, language: str):
+    """Show the scan step by step, then the verdict (the outputs are the
+    result, the highlighted message and the scan panel)."""
+    lang = lang_code(language)
+    if not message or not message.strip():
+        yield (*run_check(message, language), gr.update(value="", visible=False))
+        return
+    message = message[:MAX_CHARS]
+    anonymised = anonymise_phones(message)  # the rules see what check() gives them
+    hide = gr.update(value=None, visible=False)
+    results: list[bool] = []
+    for rule in RULES:
+        yield "", hide, gr.update(value=scanner_html(message, lang, results, False), visible=True)
+        time.sleep(STEP_SECONDS)
+        results.append(rule.check(anonymised))
+    yield (*run_check(message, language), gr.update(value=scanner_html(message, lang, results, True), visible=True))
 
 
 # --- Real or fake? -----------------------------------------------------------
@@ -285,7 +370,7 @@ def render_game(state: dict, language: str):
         gr.update(visible=False),
         gr.update(visible=False),
         gr.update(value="\n\n".join(lines), visible=True),
-        gr.update(value=tagged(card.text, lang), visible=True),
+        gr.update(value=marked_html(card.text, lang), visible=True),
         gr.update(value=t["next"], visible=True),
         score,
     )
@@ -337,6 +422,7 @@ def switch_language(language: str, state: dict):
         gr.update(value=t["button"]),
         "",  # clear the previous check result, which is in the other language
         gr.update(value=None, visible=False),
+        gr.update(value="", visible=False),
         t["tips"],
         t["about"],
     )
@@ -355,9 +441,7 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False) as demo:
         with gr.Row():
             real_button = gr.Button(en["real"], size="lg")
             fake_button = gr.Button(en["fake"], variant="stop", size="lg")
-        card_marked = gr.HighlightedText(
-            show_label=False, color_map=COLORS, combine_adjacent=False, visible=False
-        )
+        card_marked = gr.HTML(visible=False)
         reveal = gr.Markdown(visible=False)
         next_button = gr.Button(en["next"], variant="primary", visible=False)
         score = gr.Markdown()
@@ -366,10 +450,9 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False) as demo:
         check_intro = gr.Markdown(en["check_intro"])
         message = gr.Textbox(label=en["label"], placeholder=en["placeholder"], lines=6, max_length=MAX_CHARS)
         button = gr.Button(en["button"], variant="primary")
-        result = gr.Markdown()
-        marked = gr.HighlightedText(
-            label=en["highlight_label"], color_map=COLORS, combine_adjacent=False, visible=False
-        )
+        scanner = gr.HTML(visible=False)
+        result = gr.Markdown(elem_id="check-result")
+        marked = gr.HTML(visible=False)
         gr.Examples(examples=EXAMPLES, inputs=message, cache_examples=False)
 
     tips = gr.Markdown(en["tips"])
@@ -381,14 +464,58 @@ with gr.Blocks(title="ScamShield CM", analytics_enabled=False) as demo:
     fake_button.click(guess_fake, inputs=[state, language], outputs=[state, *game_view])
     next_button.click(next_card, inputs=[state, language], outputs=[state, *game_view])
 
-    button.click(run_check, inputs=[message, language], outputs=[result, marked])
+    # The scan panel is the progress display, so Gradio's own loading overlay is hidden.
+    # When the scan finishes, the page scrolls down to the verdict.
+    button.click(
+        scan, inputs=[message, language], outputs=[result, marked, scanner], show_progress="hidden"
+    ).then(None, js="() => document.getElementById('check-result').scrollIntoView({behavior: 'smooth'})")
     language.change(
         switch_language,
         inputs=[language, state],
         outputs=[intro, game_tab, game_intro, *game_view, check_tab, check_intro, message, button,
-                 result, marked, tips, about],
+                 result, marked, scanner, tips, about],
     )
 
 
+# The scan panel: a dark "terminal" with a green line sweeping over the message.
+CSS = """
+.ss-scan { background: #07110c; color: #3dff8f; border: 1px solid #1f6b43; border-radius: 10px;
+  padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px;
+  box-shadow: 0 0 18px rgba(61, 255, 143, 0.15); }
+/* Gradio styles text inside HTML blocks, so the colours are forced here. */
+.ss-scan .ss-head, .ss-scan .ss-log, .ss-scan .ss-log div { color: #3dff8f !important; }
+.ss-scan .ss-msg { color: #a6f5c8 !important; }
+.ss-scan .ss-head span { color: #3dff8f !important; }
+.ss-head { display: flex; justify-content: space-between; gap: 12px; font-weight: 700;
+  letter-spacing: 0.06em; margin-bottom: 8px; }
+.ss-bar { height: 6px; background: #12301f; border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
+.ss-bar div { height: 100%; background: #3dff8f; box-shadow: 0 0 8px #3dff8f; transition: width 0.4s ease; }
+.ss-msg { position: relative; overflow: hidden; white-space: pre-wrap; word-break: break-word;
+  color: #a6f5c8; background: #0b1912; border: 1px dashed #1f6b43; border-radius: 6px; padding: 10px;
+  margin-bottom: 12px; max-height: 220px; }
+.ss-laser { position: absolute; left: 0; right: 0; height: 3px; top: 0; background: #3dff8f;
+  box-shadow: 0 0 12px 4px rgba(61, 255, 143, 0.6); animation: ss-sweep 1.2s ease-in-out infinite alternate; }
+.ss-done .ss-laser { display: none; }
+.ss-log div { margin: 2px 0; }
+.ss-scan .ss-ok { color: #3dff8f !important; }
+.ss-scan .ss-bad { color: #ff5c5c !important; text-shadow: 0 0 6px rgba(255, 92, 92, 0.7); }
+.ss-cursor { animation: ss-blink 0.7s steps(1) infinite; }
+@keyframes ss-sweep { from { top: 0; } to { top: calc(100% - 3px); } }
+@keyframes ss-blink { 50% { opacity: 0; } }
+/* Red flags highlighted in the message (both tabs). */
+.ss-marked { border: 1px solid var(--border-color-primary); border-radius: 8px; padding: 12px;
+  background: var(--block-background-fill); }
+.ss-marked-title { font-size: 13px; font-weight: 600; opacity: 0.75; margin-bottom: 6px; }
+.ss-marked-text { white-space: pre-wrap; word-break: break-word; line-height: 1.9;
+  color: var(--body-text-color); }
+.ss-marked mark { background: rgba(229, 72, 77, 0.18); color: inherit; border-bottom: 2px solid #e5484d;
+  border-radius: 3px; padding: 1px 2px; }
+.ss-marked .ss-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px;
+  background: #e5484d; color: #fff !important; font-size: 10px; font-weight: 700; line-height: 1.6;
+  vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) { .ss-laser, .ss-cursor { animation: none; } }
+"""
+
+
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(css=CSS)

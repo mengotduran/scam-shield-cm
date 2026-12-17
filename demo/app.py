@@ -938,7 +938,7 @@ CSS = """
 .gradio-container { padding: 0 !important; }
 .gradio-container .main.app { max-width: 1280px !important; margin: 0 auto !important; padding: 32px 40px !important; }
 footer { display: none !important; }
-a { color: var(--ss-accent) !important; }
+a { color: var(--ss-fg) !important; text-underline-offset: 3px; }
 
 /* Header */
 #ss-header { align-items: flex-end; border-bottom: 1px solid var(--ss-fg); padding-bottom: 20px; margin-bottom: 12px; }
@@ -974,7 +974,7 @@ button[role="tab"] { counter-increment: ss-tab; border: 1px solid var(--ss-fg) !
   color: var(--ss-muted) !important; background: transparent !important; transition: background 0.15s, color 0.15s; }
 button[role="tab"] + button[role="tab"] { border-left: none !important; }
 button[role="tab"]::before { content: "0" counter(ss-tab); font-family: var(--font-mono); font-size: 0.72rem;
-  margin-right: 10px; color: var(--ss-accent); }
+  margin-right: 10px; color: var(--ss-muted); }
 button[role="tab"]::after { display: none !important; }
 button[role="tab"]:hover { color: var(--ss-fg) !important; background: var(--ss-hover) !important; }
 button[role="tab"].selected { background: var(--ss-fg) !important; color: var(--ss-bg) !important; font-weight: 600 !important; }
@@ -991,11 +991,6 @@ button.secondary { border: 1px solid var(--ss-fg) !important; }
 .ss-pane { justify-content: flex-start !important; }
 .ss-pane > * { flex: 0 0 auto !important; }
 /* Real and fake: a coloured square, and the colour on hover. */
-.ss-real::before, .ss-fake::before { content: ""; width: 8px; height: 8px; margin-right: 10px; display: inline-block; }
-.ss-real::before { background: var(--ss-accent); }
-.ss-fake::before { background: var(--ss-danger); }
-.ss-real:hover { border-color: var(--ss-accent) !important; background: var(--ss-accent-soft) !important; }
-.ss-fake:hover { border-color: var(--ss-danger) !important; background: var(--ss-danger-soft) !important; }
 
 #ss-footer { border-top: 1px solid var(--ss-line); margin-top: 24px; padding-top: 16px; font-size: 0.88rem; color: var(--ss-muted); }
 
@@ -1021,19 +1016,18 @@ button.secondary { border: 1px solid var(--ss-fg) !important; }
 .ss-intro a, .ss-tile a, .ss-note a { padding: 0 !important; margin: 0 !important; }
 
 /* Text that needs attention: coloured words, callouts, key chips. */
-.ss-hl-good { color: var(--ss-accent) !important; font-weight: 600; }
-.ss-hl-bad { color: var(--ss-danger) !important; font-weight: 600; }
-.ss-hl-warn { color: var(--ss-warn) !important; font-weight: 600; }
+/* Colour is kept for what needs action: verdicts, scan results, red flags, rule
+   number 1 and the danger card. Marked words elsewhere are just bold. */
+.ss-hl-good, .ss-hl-bad, .ss-hl-warn { font-weight: 600; }
 .ss-intro p { margin: 0 0 10px; color: var(--ss-fg); }
 .ss-intro .ss-fine { color: var(--ss-muted); font-size: 0.85rem; font-style: italic; }
-.ss-c-good { --ss-c: var(--ss-accent); --ss-c-soft: var(--ss-accent-soft); }
-.ss-c-bad { --ss-c: var(--ss-danger); --ss-c-soft: var(--ss-danger-soft); }
-.ss-c-warn { --ss-c: var(--ss-warn); --ss-c-soft: var(--ss-warn-soft); }
-.ss-c-info { --ss-c: var(--ss-fg); --ss-c-soft: transparent; }
-.ss-callout { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-c); background: var(--ss-c-soft);
+.ss-c-good, .ss-c-bad, .ss-c-info { --ss-c: var(--ss-fg); }
+.ss-c-warn { --ss-c: var(--ss-warn); }
+.ss-callout { border: 1px solid var(--ss-line); border-left: 3px solid var(--ss-fg); background: var(--ss-hover);
   padding: 10px 14px; margin: 0 0 10px; color: var(--ss-fg); }
 .ss-kicker { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.1em;
-  text-transform: uppercase; color: var(--ss-c, var(--ss-muted)) !important; margin-bottom: 4px; }
+  text-transform: uppercase; color: var(--ss-muted) !important; margin-bottom: 4px; }
+.ss-hero .ss-kicker, .ss-tile.ss-c-warn .ss-kicker { color: var(--ss-c) !important; }
 code.ss-key { font-family: var(--font-mono); font-size: 0.85em; font-weight: 600; padding: 1px 6px;
   border: 1px solid var(--ss-fg); background: var(--ss-bg); color: var(--ss-fg); white-space: nowrap; }
 .ss-said { font-family: var(--font-mono); font-size: 0.82rem; color: var(--ss-muted); margin: 4px 0 0; }
@@ -1044,7 +1038,7 @@ code.ss-key { font-family: var(--font-mono); font-size: 0.85em; font-weight: 600
 .ss-progress span { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em;
   text-transform: uppercase; white-space: nowrap; color: var(--ss-fg); }
 .ss-progress-bar { flex: 1; height: 3px; background: var(--ss-line); }
-.ss-progress-bar div { height: 100%; background: var(--ss-accent); transition: width 0.3s ease; }
+.ss-progress-bar div { height: 100%; background: var(--ss-fg); transition: width 0.3s ease; }
 .ss-final { font-size: 1.6rem !important; letter-spacing: -0.02em; margin: 0 0 8px !important; }
 
 /* Stay safe page */
@@ -1055,11 +1049,11 @@ code.ss-key { font-family: var(--font-mono); font-size: 0.85em; font-weight: 600
 .ss-hero p { font-size: 1.05rem; max-width: 760px; margin: 0; color: var(--ss-fg); }
 .ss-hero strong { color: var(--ss-danger) !important; }
 .ss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.ss-tile { border: 1px solid var(--ss-line); border-top: 3px solid var(--ss-c); padding: 18px 20px;
+.ss-tile { border: 1px solid var(--ss-line); border-top: 3px solid var(--ss-c, var(--ss-fg)); padding: 18px 20px;
   background: var(--ss-bg); color: var(--ss-fg); }
 .ss-tile h3 { margin: 4px 0 8px !important; font-size: 1.1rem !important; font-weight: 700 !important; letter-spacing: -0.01em; }
 .ss-tile p { margin: 0 0 8px; }
-.ss-tile.ss-c-warn { background: var(--ss-warn-soft); }
+
 @media (max-width: 900px) {
   .ss-grid { grid-template-columns: 1fr; }
   .ss-hero { padding: 20px; }
